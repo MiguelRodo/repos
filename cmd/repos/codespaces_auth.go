@@ -30,13 +30,6 @@ func (s *stringSliceFlag) Set(v string) error {
 }
 
 func runCodespacesAuth(args []string) error {
-	defaultFile := "repos.list"
-	if _, err := os.Stat(defaultFile); err != nil {
-		if _, err2 := os.Stat("repos-to-clone.list"); err2 == nil {
-			defaultFile = "repos-to-clone.list"
-		}
-	}
-
 	// Pre-process --debug-file to support the optional-value form.
 	processedArgs, autoDebugPath, err := preProcessDebugFileFlag(args)
 	if err != nil {
@@ -48,8 +41,8 @@ func runCodespacesAuth(args []string) error {
 
 	cfs := flag.NewFlagSet("codespaces", flag.ContinueOnError)
 	cfs.SetOutput(os.Stderr)
-	reposFile := cfs.String("file", defaultFile, "repos list file")
-	cfs.StringVar(reposFile, "f", defaultFile, "repos list file")
+	reposFile := cfs.String("file", "", "repos list file or directory")
+	cfs.StringVar(reposFile, "f", "", "repos list file or directory")
 	help := cfs.Bool("help", false, "show help")
 	cfs.BoolVar(help, "h", false, "show help")
 
@@ -77,6 +70,7 @@ func runCodespacesAuth(args []string) error {
 		codespacesAuthUsage()
 		return errors.New("unexpected positional arguments")
 	}
+	*reposFile = resolveReposListFile(*reposFile)
 
 	// Validate --permissions value.
 	switch *permissions {

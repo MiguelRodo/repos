@@ -27,17 +27,10 @@ func runClone(args []string) error {
 		fmt.Fprintf(os.Stderr, "Debug output will be written to: %s\n", autoDebugPath)
 	}
 
-	defaultFile := "repos.list"
-	if _, err := os.Stat(defaultFile); err != nil {
-		if _, err2 := os.Stat("repos-to-clone.list"); err2 == nil {
-			defaultFile = "repos-to-clone.list"
-		}
-	}
-
 	fs := flag.NewFlagSet("clone", flag.ContinueOnError)
 	fs.SetOutput(os.Stderr)
-	reposFile := fs.String("file", defaultFile, "repos list file")
-	fs.StringVar(reposFile, "f", defaultFile, "repos list file")
+	reposFile := fs.String("file", "", "repos list file or directory (default: $REPOS_LIST or repos.list)")
+	fs.StringVar(reposFile, "f", "", "repos list file or directory")
 	debug := fs.Bool("debug", false, "enable debug")
 	fs.BoolVar(debug, "d", false, "enable debug")
 	debugFile := fs.String("debug-file", "", "write debug output to file (auto-generate temp if no path given)")
@@ -95,7 +88,7 @@ func runClone(args []string) error {
 	st := &state{
 		startDir:              cwd,
 		baseDir:               cwd,
-		reposFile:             *reposFile,
+		reposFile:             resolveReposListFile(*reposFile),
 		debug:                 *debug,
 		debugWriter:           debugWriter,
 		globalWorktree:        *globalWorktree,

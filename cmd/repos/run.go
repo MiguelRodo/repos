@@ -70,12 +70,7 @@ func runRun(args []string) error {
 		return fmt.Errorf("getting working directory: %w", err)
 	}
 
-	defaultFile := "repos.list"
-	if _, err := os.Stat(defaultFile); err != nil {
-		if _, err2 := os.Stat("repos-to-clone.list"); err2 == nil {
-			defaultFile = "repos-to-clone.list"
-		}
-	}
+	defaultFile := resolveReposListFile("")
 
 	opts, err := parseRunOptions(args, defaultFile)
 	if err != nil {
@@ -84,6 +79,7 @@ func runRun(args []string) error {
 		}
 		return err
 	}
+	opts.reposFile = resolveReposListFile(opts.reposFile)
 
 	st := &state{
 		startDir:        cwd,

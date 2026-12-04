@@ -31,13 +31,14 @@ positron entire-project.code-workspace  # Positron
 
 | Flag | Description |
 |---|---|
-| `-f <file>` | Use a different list file (default: `repos.list`) |
+| `-f, --file <file\|dir>` | Path to repository list file or directory (default: `$REPOS_LIST`, `repos.list`, `repos-to-clone.list`, or `.repos.list`) |
+| `-o, --output, --workspace <file\|dir>` | Path to `.code-workspace` file or directory to write (default: `$REPOS_WORKSPACE_FILE`, `$REPOS_WORKSPACE`, `entire-project.code-workspace`, `EntireProject.code-workspace`, or a single `*.code-workspace` file in the current directory). Folder paths are automatically rebased relative to the output file's directory. |
 | `--debug` | Enable debug output to stderr |
 | `--debug-file [file]` | Enable debug output to file (auto-generate temp if no path given) |
 
 ```bash
-# Use a custom list file
-repos workspace -f my-repos.list
+# Use a custom list file and output workspace path
+repos workspace -f my-repos.list -o ../my-project.code-workspace
 ```
 
 ### Repository Layout

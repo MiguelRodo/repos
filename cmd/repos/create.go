@@ -24,19 +24,6 @@ var resolveCreateFallbackRepoFunc = resolveCreateFallbackRepo
 var githubNameRegex = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9._-]*$`)
 
 func runCreate(args []string) error {
-	defaultFile := "repos.list"
-	if _, err := os.Stat(defaultFile); err != nil {
-		if errors.Is(err, os.ErrNotExist) {
-			if _, err2 := os.Stat("repos-to-clone.list"); err2 == nil {
-				defaultFile = "repos-to-clone.list"
-			} else if err2 != nil && !errors.Is(err2, os.ErrNotExist) {
-				return fmt.Errorf("error checking fallback list file: %w", err2)
-			}
-		} else {
-			return fmt.Errorf("error checking list file '%s': %w", defaultFile, err)
-		}
-	}
-
 	// Pre-process --debug-file to support the optional-value form.
 	processedArgs, autoDebugPath, err := preProcessDebugFileFlag(args)
 	if err != nil {
@@ -48,8 +35,8 @@ func runCreate(args []string) error {
 
 	fs := flag.NewFlagSet("create", flag.ContinueOnError)
 	fs.SetOutput(os.Stderr)
-	reposFile := fs.String("file", defaultFile, "repos list file")
-	fs.StringVar(reposFile, "f", defaultFile, "repos list file")
+	reposFile := fs.String("file", "", "repos list file or directory")
+	fs.StringVar(reposFile, "f", "", "repos list file or directory")
 	publicFlag := fs.Bool("public", false, "create repos as public by default")
 	fs.BoolVar(publicFlag, "p", false, "create repos as public by default")
 	privateFlag := fs.Bool("private", false, "create repos as private by default")
@@ -91,6 +78,7 @@ func runCreate(args []string) error {
 		fmt.Fprintf(w, "[DEBUG create-go] "+format+"\n", a...)
 	}
 
+	*reposFile = resolveReposListFile(*reposFile)
 	if _, err := os.Stat(*reposFile); err != nil {
 		if errors.Is(err, os.ErrNotExist) {
 			return fmt.Errorf("file '%s' not found", *reposFile)

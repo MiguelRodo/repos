@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"strings"
 
 	"github.com/MiguelRodo/repos/v2/internal/parser"
 )
@@ -60,10 +61,10 @@ func (w *workspaceFile) UnmarshalJSON(data []byte) error {
 }
 
 // findWorkspaceFile returns the path to an existing .code-workspace file in dir.
-// It checks for "entire-project.code-workspace" first (the canonical lower-case
-// name) and falls back to "EntireProject.code-workspace" (a legacy CamelCase
-// variant). If neither exists, the canonical lower-case path is returned so the
-// caller can create it.
+// It checks for "entire-project.code-workspace" first (canonical), then
+// "EntireProject.code-workspace" (legacy), then a single existing
+// "*.code-workspace" file in dir. If none (or multiple custom files) exist, the
+// canonical path is returned so the caller can create it.
 func findWorkspaceFile(dir string) string {
 	canonical := filepath.Join(dir, "entire-project.code-workspace")
 	legacy := filepath.Join(dir, "EntireProject.code-workspace")
@@ -73,7 +74,34 @@ func findWorkspaceFile(dir string) string {
 	if _, err := os.Stat(legacy); err == nil {
 		return legacy
 	}
+	if matches, err := filepath.Glob(filepath.Join(dir, "*.code-workspace")); err == nil && len(matches) == 1 {
+		return matches[0]
+	}
 	return canonical
+}
+
+// resolveWorkspaceOutputFile resolves the target .code-workspace path from an
+// explicit flag value, REPOS_WORKSPACE_FILE / REPOS_WORKSPACE environment
+// variables, or auto-detection in cwd. If the resolved path is a directory,
+// findWorkspaceFile is used inside that directory.
+func resolveWorkspaceOutputFile(explicit, cwd string) string {
+	candidate := strings.TrimSpace(explicit)
+	if candidate == "" {
+		candidate = strings.TrimSpace(os.Getenv("REPOS_WORKSPACE_FILE"))
+	}
+	if candidate == "" {
+		candidate = strings.TrimSpace(os.Getenv("REPOS_WORKSPACE"))
+	}
+	if candidate == "" {
+		return findWorkspaceFile(cwd)
+	}
+	if info, err := os.Stat(candidate); err == nil && info.IsDir() {
+		return findWorkspaceFile(candidate)
+	}
+	if strings.HasSuffix(candidate, "/") || strings.HasSuffix(candidate, string(os.PathSeparator)) {
+		return findWorkspaceFile(candidate)
+	}
+	return candidate
 }
 
 // readWorkspace reads and parses a .code-workspace file.
@@ -100,6 +128,9 @@ func writeWorkspace(path string, ws workspaceFile) error {
 		return fmt.Errorf("marshalling workspace: %w", err)
 	}
 	data = append(data, '\n')
+	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
+		return fmt.Errorf("creating directory for workspace file %s: %w", path, err)
+	}
 	if err := os.WriteFile(path, data, 0644); err != nil {
 		return fmt.Errorf("writing workspace file %s: %w", path, err)
 	}
@@ -130,8 +161,11 @@ func runWorkspaceGenerate(args []string) error {
 
 	fs := flag.NewFlagSet("workspace", flag.ContinueOnError)
 	fs.SetOutput(os.Stderr)
-	reposFile := fs.String("file", "", "path to repos list file (default: repos.list)")
-	fs.StringVar(reposFile, "f", "", "path to repos list file")
+	reposFile := fs.String("file", "", "path to repos list file or directory (default: $REPOS_LIST or repos.list)")
+	fs.StringVar(reposFile, "f", "", "path to repos list file or directory")
+	outputFile := fs.String("output", "", "path to .code-workspace file or directory (default: auto-detect in current directory)")
+	fs.StringVar(outputFile, "o", "", "path to .code-workspace file or directory")
+	fs.StringVar(outputFile, "workspace", "", "alias for --output")
 	debug := fs.Bool("debug", false, "enable debug output")
 	debugFile := fs.String("debug-file", "", "write debug output to file (auto-generate temp if no path given)")
 	help := fs.Bool("help", false, "show help")
@@ -170,15 +204,7 @@ func runWorkspaceGenerate(args []string) error {
 		fmt.Fprintf(w, "[DEBUG workspace-go] "+format+"\n", a...)
 	}
 
-	listPath := *reposFile
-	if listPath == "" {
-		listPath = "repos.list"
-		if _, err := os.Stat(listPath); errors.Is(err, os.ErrNotExist) {
-			if _, errAlt := os.Stat("repos-to-clone.list"); errAlt == nil {
-				listPath = "repos-to-clone.list"
-			}
-		}
-	}
+	listPath := resolveReposListFile(*reposFile)
 	dbg("using repos list: %s", listPath)
 	file, err := os.Open(listPath)
 	if err != nil {
@@ -200,14 +226,30 @@ func runWorkspaceGenerate(args []string) error {
 		return err
 	}
 
-	folders := []workspaceFolder{{Path: "."}}
-	for _, ins := range instructions {
-		// Because we clone into cwd, the relative path is simply the TargetDir
-		dbg("adding folder: %s", filepath.ToSlash(ins.TargetDir))
-		folders = append(folders, workspaceFolder{Path: filepath.ToSlash(ins.TargetDir)})
+	wsPath := resolveWorkspaceOutputFile(*outputFile, cwd)
+	wsAbs, err := filepath.Abs(wsPath)
+	if err != nil {
+		wsAbs = wsPath
+	}
+	wsDir := filepath.Dir(wsAbs)
+	relFolder := func(target string) string {
+		absTarget := target
+		if !filepath.IsAbs(absTarget) {
+			absTarget = filepath.Join(cwd, target)
+		}
+		if rel, rerr := filepath.Rel(wsDir, absTarget); rerr == nil {
+			return filepath.ToSlash(rel)
+		}
+		return filepath.ToSlash(target)
 	}
 
-	wsPath := findWorkspaceFile(cwd)
+	folders := []workspaceFolder{{Path: relFolder(".")}}
+	for _, ins := range instructions {
+		folderPath := relFolder(ins.TargetDir)
+		dbg("adding folder: %s", folderPath)
+		folders = append(folders, workspaceFolder{Path: folderPath})
+	}
+
 	dbg("workspace file: %s", wsPath)
 	ws, err := readWorkspace(wsPath)
 	if err != nil {
@@ -246,14 +288,11 @@ func runWorkspaceAdd(args []string) error {
 	addPath := remaining[0]
 
 	// Determine workspace file location.
-	wsPath := *workspaceFlag
-	if wsPath == "" {
-		cwd, err := os.Getwd()
-		if err != nil {
-			return fmt.Errorf("getting working directory: %w", err)
-		}
-		wsPath = findWorkspaceFile(cwd)
+	cwd, err := os.Getwd()
+	if err != nil {
+		return fmt.Errorf("getting working directory: %w", err)
 	}
+	wsPath := resolveWorkspaceOutputFile(*workspaceFlag, cwd)
 
 	ws, err := readWorkspace(wsPath)
 	if err != nil {
@@ -283,11 +322,16 @@ func workspaceUsage() {
 Generate or refresh the VS Code workspace file from repos.list.
 
 Options:
-  -f, --file <file>       Path to repository list file (default: repos.list;
-                          falls back to repos-to-clone.list if repos.list is absent)
-  --debug                 Enable debug output to stderr.
-  --debug-file [file]     Enable debug output to file (auto-generate temp if no path given).
-  -h, --help              Show this help message.
+  -f, --file <file|dir>         Path to repository list file or directory
+                                (default: $REPOS_LIST, repos.list, repos-to-clone.list, or .repos.list)
+  -o, --output, --workspace <file|dir>
+                                Path to .code-workspace file or directory to write
+                                (default: $REPOS_WORKSPACE_FILE, $REPOS_WORKSPACE,
+                                entire-project.code-workspace, EntireProject.code-workspace,
+                                or a single *.code-workspace file in current directory)
+  --debug                       Enable debug output to stderr.
+  --debug-file [file]           Enable debug output to file (auto-generate temp if no path given).
+  -h, --help                    Show this help message.
 
 Legacy subcommand:
   repos workspace add <path> [--file <workspace-file>]

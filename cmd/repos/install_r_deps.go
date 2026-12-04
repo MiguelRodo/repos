@@ -34,17 +34,10 @@ remotes::install_deps(dependencies = TRUE)`
 )
 
 func runInstallRDeps(args []string) error {
-	defaultFile := "repos.list"
-	if _, err := os.Stat(defaultFile); err != nil {
-		if _, err2 := os.Stat("repos-to-clone.list"); err2 == nil {
-			defaultFile = "repos-to-clone.list"
-		}
-	}
-
 	fs := flag.NewFlagSet("install-r-deps", flag.ContinueOnError)
 	fs.SetOutput(os.Stderr)
-	reposFile := fs.String("file", defaultFile, "repos list file")
-	fs.StringVar(reposFile, "f", defaultFile, "repos list file")
+	reposFile := fs.String("file", "", "repos list file or directory")
+	fs.StringVar(reposFile, "f", "", "repos list file or directory")
 	help := fs.Bool("help", false, "show help")
 	fs.BoolVar(help, "h", false, "show help")
 
@@ -68,7 +61,7 @@ func runInstallRDeps(args []string) error {
 	st := &state{
 		startDir:        cwd,
 		baseDir:         cwd,
-		reposFile:       *reposFile,
+		reposFile:       resolveReposListFile(*reposFile),
 		globalFetchMode: "deferred",
 		seenRemoteLocal: map[string]string{},
 		plan:            map[string]planInfo{},

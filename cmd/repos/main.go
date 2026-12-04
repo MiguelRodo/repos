@@ -689,6 +689,37 @@ func (s *state) planBaseName(remote string) string {
 	return filepath.Base(remote)
 }
 
+func resolveReposListInDir(dir string) string {
+	for _, name := range []string{"repos.list", "repos-to-clone.list", ".repos.list"} {
+		p := filepath.Join(dir, name)
+		if info, err := os.Stat(p); err == nil && !info.IsDir() {
+			return p
+		}
+	}
+	if dir == "" || dir == "." {
+		return "repos.list"
+	}
+	return filepath.Join(dir, "repos.list")
+}
+
+// resolveReposListFile resolves the repository list path from an explicit flag
+// value, the REPOS_LIST environment variable, or default names in the current
+// directory. If the resolved path is a directory, it looks for a default list
+// file inside that directory.
+func resolveReposListFile(explicit string) string {
+	candidate := strings.TrimSpace(explicit)
+	if candidate == "" {
+		candidate = strings.TrimSpace(os.Getenv("REPOS_LIST"))
+	}
+	if candidate == "" {
+		return resolveReposListInDir(".")
+	}
+	if info, err := os.Stat(candidate); err == nil && info.IsDir() {
+		return resolveReposListInDir(candidate)
+	}
+	return candidate
+}
+
 func dirExists(path string) bool {
 	st, err := os.Stat(path)
 	return err == nil && st.IsDir()
