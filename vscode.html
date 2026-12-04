@@ -244,21 +244,25 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 </thead>
 <tbody>
 <tr class="odd">
-<td><code>-f &lt;file&gt;</code></td>
-<td>Use a different list file (default: <code>repos.list</code>)</td>
+<td><code>-f, --file &lt;file\|dir&gt;</code></td>
+<td>Path to repository list file or directory (default: <code>$REPOS_LIST</code>, <code>repos.list</code>, <code>repos-to-clone.list</code>, or <code>.repos.list</code>)</td>
 </tr>
 <tr class="even">
+<td><code>-o, --output, --workspace &lt;file\|dir&gt;</code></td>
+<td>Path to <code>.code-workspace</code> file or directory to write (default: <code>$REPOS_WORKSPACE_FILE</code>, <code>$REPOS_WORKSPACE</code>, <code>entire-project.code-workspace</code>, <code>EntireProject.code-workspace</code>, or a single <code>*.code-workspace</code> file in the current directory). Folder paths are automatically rebased relative to the output file’s directory.</td>
+</tr>
+<tr class="odd">
 <td><code>--debug</code></td>
 <td>Enable debug output to stderr</td>
 </tr>
-<tr class="odd">
+<tr class="even">
 <td><code>--debug-file [file]</code></td>
 <td>Enable debug output to file (auto-generate temp if no path given)</td>
 </tr>
 </tbody>
 </table>
-<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb3"><pre class="sourceCode bash code-with-copy"><code class="sourceCode bash"><span id="cb3-1"><a href="#cb3-1" aria-hidden="true" tabindex="-1"></a><span class="co"># Use a custom list file</span></span>
-<span id="cb3-2"><a href="#cb3-2" aria-hidden="true" tabindex="-1"></a><span class="ex">repos</span> workspace <span class="at">-f</span> my-repos.list</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb3"><pre class="sourceCode bash code-with-copy"><code class="sourceCode bash"><span id="cb3-1"><a href="#cb3-1" aria-hidden="true" tabindex="-1"></a><span class="co"># Use a custom list file and output workspace path</span></span>
+<span id="cb3-2"><a href="#cb3-2" aria-hidden="true" tabindex="-1"></a><span class="ex">repos</span> workspace <span class="at">-f</span> my-repos.list <span class="at">-o</span> ../my-project.code-workspace</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
 </section>
 <section id="repository-layout" class="level3">
 <h3 class="anchored" data-anchor-id="repository-layout">Repository Layout</h3>
