@@ -1,87 +1,38 @@
-# AGENTS.md
+# Agent instructions for repos
 
-Configuration for AI coding agents (e.g., Google Jules, GitHub Copilot) working in this repository.
+`repos` is a Go CLI for managing related Git and Hugging Face repositories as a unified workspace. Keep command behaviour in Go; do not reintroduce shell-script command implementations. R and Python wrappers delegate to the CLI, not a second implementation.
 
----
+## Sources of truth
 
-## Core Philosophy / Project Context
+- Go module: root `go.mod`; commands under `cmd/repos/`; shared parsing, Git execution and platform helpers under `internal/`.
+- Wrappers: `R/wrappers.R`, `src/repos/__init__.py`. Keep wrapper arguments and validation in sync with the CLI when changing public commands.
+- User-facing contract: README and the relevant Quarto pages, particularly `repos-list.qmd`, `clone.qmd`, `pipelines.qmd` and `install.qmd`. Consult actual parser and tests instead of copying an obsolete flag list.
+- `MiguelRodo/actions` owns reusable release workflows; `MiguelRodo/setupmjr` consumes repos releases, not the other way round.
 
-`repos` is a command-line tool for managing multiple related Git repositories as a unified workspace.
+## Preserve these behaviours
 
-### Pure Go Implementation
-Historically, this project was built on Bash 3.2-compatible scripts (designed to work in environments like Git Bash on Windows) with a CLI frontend and language wrappers (R and Python) that shelled out to those scripts.
+- Clone beside the workspace (parent directory), respecting custom target names and existing repositories. Never overwrite user changes or discard local refs/worktrees just to make a clone succeed.
+- A bare `@ref` uses the previous repository or the current repository's remote as fallback. Preserve branch/tag/commit resolution and detached HEAD for pinned tags/commits.
+- Separate clone from worktree semantics. Default `--fetch-all-deferred` initially fetches the selected branch and restores a wildcard refspec; `--fetch-single` keeps the restricted refspec; `--fetch-all` fetches all branches up front. Shallow depth is opt-in. See `repos-list.qmd` for flag precedence, `--force` and per-line overrides; do not generalise visibility precedence to clone flags.
+- Keep supported Hugging Face entries and their explicit CLI dependency separate from Git-only behaviour. Do not add runtime dependencies on Python, R, jq or curl to implement ordinary Go commands. Prefer Go standard library and existing Git/gh or explicitly supported tool integration.
+- Validate user inputs, avoid shell interpolation of untrusted arguments, use temporary local repositories for tests, and preserve authentication/user configuration.
 
-**That transition is complete: `repos` is implemented as a pure Go CLI (`cmd/repos/`).**
+## Build and test
 
-When modifying or extending the tool:
-- **Do NOT add shell-script command implementations back into the project.**
-- The Go commands must be fully self-contained and implemented in pure Go (with the exception of shelling out to `git` or `gh` where unavoidable, though native Go solutions are preferred when practical).
-- Do not rely on external tools like `jq`, `curl`, Python, or R inside the Go codebase. Use standard Go libraries (e.g., `encoding/json`, `net/http`).
-
-### Documentation
-- The `README.md` provides a concise overview of the project.
-- Detailed documentation is available on the project's website, which is structured with roughly one page per command (e.g., `clone.qmd`, `install.qmd`, `pipelines.qmd`, `worktrees.qmd`). Consult these files for intended user-facing behavior.
-
-### Key Architectural Patterns
-1. A user creates a `repos.list` file listing repositories (and optionally branches) they want cloned.
-2. Repositories are always cloned to the **parent directory** of the working directory — never inside it.
-3. Branch-only clones clone only that branch down (before, by default, allowing `git fetch` to fetch all remote branches), or else use Git **worktrees** rather than fresh full clones to save space and simplify management.
-4. Fallback repository logic: a bare `@<branch>` line reuses the most recently seen repo (or the current repo's remote if none has been seen yet).
-
----
-
-## Tech Stack & Tooling
-
-### Core
-| Layer | Technology |
-|---|---|
-| CLI Application | **Go** (`cmd/repos/`) |
-| VCS | **Git** (including `git worktree`) |
-
-### Wrappers
-| Language | Entry point |
-|---|---|
-| R | `R/` package; functions in `R/wrappers.R` |
-| Python | `src/repos/` package; entry point `src/repos/__init__.py` |
-
----
-
-## Build & Test Instructions
-
-### Running the Go Tests
-
-All new functionality should be covered by Go tests.
+Run from repository root:
 
 ```bash
-# Run the Go test suite
-cd cmd/repos
-go test ./... -v
-```
-
-### Wrapper Tests
-Run wrapper checks with:
-
-```bash
+go test ./...
+go vet ./...
+go build -o /tmp/repos-agent ./cmd/repos  # use a temporary path on Linux
 python tests/test-python-wrappers.py
 Rscript tests/test-r-wrappers.R
 ```
 
----
+Use gofmt for changed Go files. Add focused behavioural regression tests; include `internal/` tests rather than only testing the command directory. Test real refspecs, remote branches, existing worktrees, flags and side effects where relevant. CI tests Go on Linux, Windows and macOS and wrappers separately; Linux-only or mocked results are not native cross-platform verification. Run relevant installer/ShellCheck and R/Python package checks from their corresponding workflows when those paths change. Render Quarto docs when changed if feasible. Report failures, skips and unavailable checks.
 
-## Coding Style & Conventions
+## Change discipline and releases
 
-### Go Code
-- Follow standard Go idioms and formatting (`gofmt`).
-- Ensure robust error handling. Do not silently ignore errors unless explicitly documented why.
-- Keep commands encapsulated in their respective files (e.g., `clone.go`, `create.go`, `run.go`).
+Prefer small changes in shared code paths, native platform behaviour and standard libraries over speculative abstractions. Keep commits focused and imperative; update user documentation and both wrappers when contracts change. Do not release, publish packages, move tags or change user configuration without explicit instruction. Releases use `.github/workflows/go-version-release.yml`; do not replace established publication channels. Agent-instruction-only changes do not require a release.
 
-### Git Commits
-- Use the imperative mood in the subject line: *"Add flag for --public"*, not *"Added …"*.
-- Keep the subject line under 72 characters.
-- Reference the relevant issue or PR where applicable.
-
-### Pull Requests
-- One logical change per PR.
-- All existing tests must pass before merging.
-- Add or update tests when changing behavior.
-- Ensure the changes adhere to the "Pure Go" mandate for the CLI.
+For Copilot Actions sessions the setup workflow provides Go, Python, R, and validation tools. Other agents can use the same commands manually.
