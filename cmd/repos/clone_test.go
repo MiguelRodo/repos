@@ -901,3 +901,95 @@ func mustWriteNoopHuggingFaceShim(t *testing.T, binDir string) {
 		t.Fatalf("write huggingface shim: %v", err)
 	}
 }
+
+func TestRunClonePinnedCommitAndTag(t *testing.T) {
+	enableBareRepoAccess(t)
+
+	tmp := t.TempDir()
+	remotes := filepath.Join(tmp, "remotes")
+	mustMkdir(t, remotes)
+
+	fallbackRemote := createBareRepo(t, remotes, "fallback-repo")
+	targetRemote := createBareRepo(t, remotes, "pinned-repo", "feature")
+
+	// Add a second commit and a tag on the non-default "feature" branch, then advance it further.
+	work := filepath.Join(tmp, "seed")
+	runGit(t, tmp, "clone", targetRemote, work)
+	runGit(t, work, "config", "user.email", "test@example.com")
+	runGit(t, work, "config", "user.name", "Test")
+	runGit(t, work, "checkout", "feature")
+	mustWriteFile(t, filepath.Join(work, "v1.txt"), "v1\n")
+	runGit(t, work, "add", "v1.txt")
+	runGit(t, work, "commit", "-m", "v1 on feature")
+	pinnedSHA := strings.TrimSpace(runGit(t, work, "rev-parse", "HEAD"))
+	runGit(t, work, "tag", "v1.0.0")
+	mustWriteFile(t, filepath.Join(work, "v2.txt"), "v2\n")
+	runGit(t, work, "add", "v2.txt")
+	runGit(t, work, "commit", "-m", "v2 on feature")
+	runGit(t, work, "push", "origin", "feature", "--tags")
+
+	projectDir := filepath.Join(tmp, "workspace")
+	mustInitWorkspaceRepo(t, projectDir, fallbackRemote)
+	mustWriteFile(t, filepath.Join(projectDir, "repos.list"), strings.Join([]string{
+		targetRemote + "@" + pinnedSHA + " by-sha",
+		targetRemote + "@v1.0.0 by-tag",
+		targetRemote + "@" + pinnedSHA[:10] + " by-short-sha",
+		"",
+	}, "\n"))
+
+	oldWD, err := os.Getwd()
+	if err != nil {
+		t.Fatalf("getwd: %v", err)
+	}
+	t.Cleanup(func() { _ = os.Chdir(oldWD) })
+	if err := os.Chdir(projectDir); err != nil {
+		t.Fatalf("chdir project dir: %v", err)
+	}
+
+	if err := runClone([]string{"-f", "repos.list"}); err != nil {
+		t.Fatalf("runClone returned error: %v", err)
+	}
+
+	for _, dir := range []string{"by-sha", "by-tag", "by-short-sha"} {
+		cloneDir := filepath.Join(projectDir, dir)
+		assertDirExists(t, cloneDir)
+		gotSHA := strings.TrimSpace(runGit(t, cloneDir, "rev-parse", "HEAD"))
+		if gotSHA != pinnedSHA {
+			t.Fatalf("%s: expected HEAD %s, got %s", dir, pinnedSHA, gotSHA)
+		}
+		if _, err := os.Stat(filepath.Join(cloneDir, "v2.txt")); err == nil {
+			t.Fatalf("%s: unexpected v2.txt from later commit", dir)
+		}
+	}
+}
+
+func TestRunCloneMissingCommitSHAFailsCleanly(t *testing.T) {
+	enableBareRepoAccess(t)
+
+	tmp := t.TempDir()
+	remotes := filepath.Join(tmp, "remotes")
+	mustMkdir(t, remotes)
+
+	fallbackRemote := createBareRepo(t, remotes, "fallback-repo")
+	targetRemote := createBareRepo(t, remotes, "target-repo")
+
+	projectDir := filepath.Join(tmp, "workspace")
+	mustInitWorkspaceRepo(t, projectDir, fallbackRemote)
+	mustWriteFile(t, filepath.Join(projectDir, "repos.list"), targetRemote+"@deadbeef1234 missing-sha\n")
+
+	oldWD, err := os.Getwd()
+	if err != nil {
+		t.Fatalf("getwd: %v", err)
+	}
+	t.Cleanup(func() { _ = os.Chdir(oldWD) })
+	if err := os.Chdir(projectDir); err != nil {
+		t.Fatalf("chdir project dir: %v", err)
+	}
+
+	if err := runClone([]string{"-f", "repos.list"}); err == nil {
+		t.Fatalf("expected error for non-existent commit SHA, got nil")
+	}
+	if _, err := os.Stat(filepath.Join(projectDir, "missing-sha")); err == nil {
+		t.Fatalf("expected failed commit clone directory to be cleaned up")
+	}
+}
