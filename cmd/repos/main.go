@@ -1164,7 +1164,9 @@ func (s *state) createWorktreeForBranch(base, branch, targetDir, fetchMode strin
 	}
 
 	if _, err := gitcmd.RunGit(base, "ls-remote", "--exit-code", "--tags", "origin", "refs/tags/"+branch); err == nil {
-		_, _ = gitcmd.RunGit(base, "fetch", "--tags", "origin")
+		if _, err := gitcmd.RunGit(base, "fetch", "--tags", "origin"); err != nil {
+			return 1, err
+		}
 		fmt.Printf("Adding detached worktree %s (tag '%s')\n", dest, branch)
 		if _, err := gitcmd.RunGit(base, "worktree", "add", "--detach", "--", dest, "refs/tags/"+branch); err != nil {
 			return 1, err
