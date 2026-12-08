@@ -1021,7 +1021,7 @@ func TestCreateWorktreeRemoteFullSHAAndBranchTagPrecedence(t *testing.T) {
 	remote := createBareRepo(t, remotes, "worktree-pins", "feature")
 	seed := filepath.Join(remotes, "worktree-pins-seed")
 	runGit(t, seed, "tag", "feature", "feature^")
-	runGit(t, seed, "tag", "v1.0.0", "feature")
+	runGit(t, seed, "tag", "v1.0.0", "refs/heads/feature")
 	tagSHA := strings.TrimSpace(runGit(t, seed, "rev-parse", "refs/tags/v1.0.0"))
 	mustWriteFile(t, filepath.Join(seed, "feature.txt"), "latest feature\n")
 	runGit(t, seed, "add", "feature.txt")
@@ -1078,5 +1078,24 @@ func TestCreateWorktreeRemoteFullSHAAndBranchTagPrecedence(t *testing.T) {
 	}
 	if got := strings.TrimSpace(runGit(t, tagWorktree, "rev-parse", "--abbrev-ref", "HEAD")); got != "HEAD" {
 		t.Fatalf("expected detached tag worktree, got %q", got)
+	}
+}
+
+func TestResolveCommitRejectsNonCommitObjects(t *testing.T) {
+	enableBareRepoAccess(t)
+	tmp := t.TempDir()
+	createBareRepo(t, tmp, "pin-types")
+	seed := filepath.Join(tmp, "pin-types-seed")
+	runGit(t, seed, "tag", "-a", "annotated", "-m", "tag message")
+	tagSHA := strings.TrimSpace(runGit(t, seed, "rev-parse", "refs/tags/annotated"))
+	if _, err := resolveCommit(seed, tagSHA); err == nil {
+		t.Fatal("expected annotated tag object SHA to be rejected as a commit pin")
+	}
+	commitSHA := strings.TrimSpace(runGit(t, seed, "rev-parse", "HEAD"))
+	for _, ref := range []string{commitSHA, commitSHA[:10], strings.ToUpper(commitSHA)} {
+		got, err := resolveCommit(seed, ref)
+		if err != nil || got != commitSHA {
+			t.Fatalf("resolveCommit(%q) = %q, %v; want %s", ref, got, err, commitSHA)
+		}
 	}
 }

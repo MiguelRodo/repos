@@ -877,7 +877,7 @@ func remotePinRefExists(repo, remote, ref string) bool {
 		return false
 	}
 	for _, line := range strings.Split(out, "\n") {
-		if _, name, ok := strings.Cut(line, "\t"); ok && name == ref {
+		if _, name, ok := strings.Cut(line, "\t"); ok && strings.TrimSpace(name) == ref {
 			return true
 		}
 	}

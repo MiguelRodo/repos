@@ -28,8 +28,8 @@ owner/repo@a1b2c3d4e5
 
 Exact branch names take precedence over exact tag names, and tags take
 precedence over commit SHAs when the same value could identify more than one
-ref. Commit SHA resolution uses literal Git object IDs rather than interpreting
-a same-named local-only branch or tag as a commit SHA. Tags and commit SHAs are
+ref. Once the branch and tag lookups have failed, commit SHA resolution uses
+literal Git object IDs rather than interpreting other local ref names. Tags and commit SHAs are
 checked out in detached `HEAD` state. A full 40-character commit SHA can be
 fetched directly from the remote. An abbreviated SHA (7–39 hexadecimal
 characters) is used only if it matches exactly one local Git object and that
