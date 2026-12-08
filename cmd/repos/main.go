@@ -841,6 +841,18 @@ func isCommitSHA(ref string) bool {
 	return commitSHARegex.MatchString(ref)
 }
 
+func isFullCommitSHA(ref string) bool {
+	return len(ref) == 40 && isCommitSHA(ref)
+}
+
+func resolveCommit(repo, ref string) (string, error) {
+	out, err := gitcmd.RunGit(repo, "rev-parse", "--verify", "--end-of-options", ref+"^{commit}")
+	if err != nil {
+		return "", err
+	}
+	return strings.TrimSpace(out), nil
+}
+
 func (s *state) cloneOneRepo(ins instruction) (int, error) {
 	repoURLNoRef, ref := splitRepoSpec(ins.repoSpec)
 	if ref != "" && ins.repoType != repoTypeHuggingFace {
@@ -917,7 +929,7 @@ func (s *state) cloneOneRepo(ins instruction) (int, error) {
 			}
 		} else if isCommitSHA(ref) {
 			fmt.Printf("Cloning %s → %s (commit %s)\n", remoteHTTPS, dest, ref)
-			if ins.depth > 0 {
+			if ins.depth > 0 && isFullCommitSHA(ref) {
 				if err := os.MkdirAll(dest, 0755); err != nil {
 					return 1, err
 				}
@@ -933,26 +945,40 @@ func (s *state) cloneOneRepo(ins instruction) (int, error) {
 					_ = os.RemoveAll(dest)
 					return 1, fmt.Errorf("commit %q not found on %q: %w", ref, remoteHTTPS, err)
 				}
-				if _, err := gitcmd.RunGit(dest, "checkout", "--detach", "FETCH_HEAD"); err != nil {
+				resolved, err := resolveCommit(dest, "FETCH_HEAD")
+				if err != nil {
+					_ = os.RemoveAll(dest)
+					return 1, fmt.Errorf("failed to resolve fetched commit %q: %w", ref, err)
+				}
+				if _, err := gitcmd.RunGit(dest, "checkout", "--detach", resolved); err != nil {
 					_ = os.RemoveAll(dest)
 					return 1, err
 				}
 			} else {
-				cloneArgs2 := []string{"clone", "--no-checkout", "--", repoURL, dest}
+				cloneArgs2 := []string{"clone", "--no-checkout"}
+				if ins.depth > 0 {
+					cloneArgs2 = append(cloneArgs2, "--depth", strconv.Itoa(ins.depth), "--no-single-branch")
+				}
+				cloneArgs2 = append(cloneArgs2, "--", repoURL, dest)
 				if _, err := gitcmd.RunGit("", cloneArgs2...); err != nil {
 					return 1, err
 				}
-				if _, err := gitcmd.RunGit(dest, "checkout", "--detach", ref); err != nil {
-					// Commit may live on a ref not fetched by default; try fetching it directly.
-					if _, ferr := gitcmd.RunGit(dest, "fetch", "origin", ref); ferr == nil {
-						if _, cerr := gitcmd.RunGit(dest, "checkout", "--detach", ref); cerr == nil {
-							err = nil
-						}
+				resolved, err := resolveCommit(dest, ref)
+				if err != nil && isFullCommitSHA(ref) {
+					if _, fetchErr := gitcmd.RunGit(dest, "fetch", "origin", ref); fetchErr == nil {
+						resolved, err = resolveCommit(dest, ref)
 					}
-					if err != nil {
-						_ = os.RemoveAll(dest)
-						return 1, fmt.Errorf("commit %q not found on %q", ref, remoteHTTPS)
+				}
+				if err != nil {
+					_ = os.RemoveAll(dest)
+					if !isFullCommitSHA(ref) {
+						return 1, fmt.Errorf("abbreviated commit SHA %q is not available or does not resolve uniquely locally on %q; use the full 40-character SHA to pin a remote commit", ref, remoteHTTPS)
 					}
+					return 1, fmt.Errorf("commit %q not found on %q", ref, remoteHTTPS)
+				}
+				if _, err := gitcmd.RunGit(dest, "checkout", "--detach", resolved); err != nil {
+					_ = os.RemoveAll(dest)
+					return 1, err
 				}
 			}
 		} else {
@@ -1144,25 +1170,6 @@ func (s *state) createWorktreeForBranch(base, branch, targetDir, fetchMode strin
 		return 0, nil
 	}
 
-	if isCommitSHA(branch) {
-		if _, err := gitcmd.RunGit(base, "rev-parse", "--verify", branch+"^{commit}"); err != nil {
-			_, _ = gitcmd.RunGit(base, "fetch", "origin", branch)
-		}
-		if _, err := gitcmd.RunGit(base, "rev-parse", "--verify", branch+"^{commit}"); err == nil {
-			fmt.Printf("Adding detached worktree %s (commit '%s')\n", dest, branch)
-			if _, err := gitcmd.RunGit(base, "worktree", "add", "--detach", "--", dest, branch); err != nil {
-				return 1, err
-			}
-			s.counts.worktrees++
-			return 0, nil
-		}
-		origin := normaliseRemoteToHTTPS(gitcmd.SafeGetOriginURL(base))
-		if origin == "" {
-			origin = "origin"
-		}
-		return 1, fmt.Errorf("commit %q not found on %q", branch, origin)
-	}
-
 	if _, err := gitcmd.RunGit(base, "ls-remote", "--exit-code", "--tags", "origin", "refs/tags/"+branch); err == nil {
 		if _, err := gitcmd.RunGit(base, "fetch", "--tags", "origin"); err != nil {
 			return 1, err
@@ -1173,6 +1180,31 @@ func (s *state) createWorktreeForBranch(base, branch, targetDir, fetchMode strin
 		}
 		s.counts.worktrees++
 		return 0, nil
+	}
+
+	if isCommitSHA(branch) {
+		resolved, err := resolveCommit(base, branch)
+		if err != nil && isFullCommitSHA(branch) {
+			if _, fetchErr := gitcmd.RunGit(base, "fetch", "origin", branch); fetchErr == nil {
+				resolved, err = resolveCommit(base, branch)
+			}
+		}
+		if err == nil {
+			fmt.Printf("Adding detached worktree %s (commit '%s')\n", dest, branch)
+			if _, err := gitcmd.RunGit(base, "worktree", "add", "--detach", "--", dest, resolved); err != nil {
+				return 1, err
+			}
+			s.counts.worktrees++
+			return 0, nil
+		}
+		origin := normaliseRemoteToHTTPS(gitcmd.SafeGetOriginURL(base))
+		if origin == "" {
+			origin = "origin"
+		}
+		if !isFullCommitSHA(branch) {
+			return 1, fmt.Errorf("abbreviated commit SHA %q is not available or does not resolve uniquely locally on %q; use the full 40-character SHA to pin a remote commit", branch, origin)
+		}
+		return 1, fmt.Errorf("commit %q not found on %q", branch, origin)
 	}
 
 	if !s.allowCreate {

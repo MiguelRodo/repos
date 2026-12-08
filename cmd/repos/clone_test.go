@@ -923,10 +923,11 @@ func TestRunClonePinnedCommitAndTag(t *testing.T) {
 	runGit(t, work, "commit", "-m", "v1 on feature")
 	pinnedSHA := strings.TrimSpace(runGit(t, work, "rev-parse", "HEAD"))
 	runGit(t, work, "tag", "v1.0.0")
+	runGit(t, work, "tag", "feature", pinnedSHA)
 	mustWriteFile(t, filepath.Join(work, "v2.txt"), "v2\n")
 	runGit(t, work, "add", "v2.txt")
 	runGit(t, work, "commit", "-m", "v2 on feature")
-	runGit(t, work, "push", "origin", "feature", "--tags")
+	runGit(t, work, "push", "origin", "refs/heads/feature", "--tags")
 
 	projectDir := filepath.Join(tmp, "workspace")
 	mustInitWorkspaceRepo(t, projectDir, fallbackRemote)
@@ -934,6 +935,9 @@ func TestRunClonePinnedCommitAndTag(t *testing.T) {
 		targetRemote + "@" + pinnedSHA + " by-sha",
 		targetRemote + "@v1.0.0 by-tag",
 		targetRemote + "@" + pinnedSHA[:10] + " by-short-sha",
+		"file://" + targetRemote + "@" + pinnedSHA + " by-sha-depth --depth 1",
+		"file://" + targetRemote + "@" + pinnedSHA[:10] + " by-short-sha-depth --depth 2",
+		targetRemote + "@feature by-branch-tag-name",
 		"",
 	}, "\n"))
 
@@ -950,7 +954,7 @@ func TestRunClonePinnedCommitAndTag(t *testing.T) {
 		t.Fatalf("runClone returned error: %v", err)
 	}
 
-	for _, dir := range []string{"by-sha", "by-tag", "by-short-sha"} {
+	for _, dir := range []string{"by-sha", "by-tag", "by-short-sha", "by-sha-depth", "by-short-sha-depth"} {
 		cloneDir := filepath.Join(projectDir, dir)
 		assertDirExists(t, cloneDir)
 		gotSHA := strings.TrimSpace(runGit(t, cloneDir, "rev-parse", "HEAD"))
@@ -960,6 +964,9 @@ func TestRunClonePinnedCommitAndTag(t *testing.T) {
 		if _, err := os.Stat(filepath.Join(cloneDir, "v2.txt")); err == nil {
 			t.Fatalf("%s: unexpected v2.txt from later commit", dir)
 		}
+	}
+	if got := strings.TrimSpace(runGit(t, filepath.Join(projectDir, "by-branch-tag-name"), "rev-parse", "HEAD")); got == pinnedSHA {
+		t.Fatalf("expected branch 'feature' to take precedence over tag of the same name")
 	}
 }
 
@@ -986,10 +993,69 @@ func TestRunCloneMissingCommitSHAFailsCleanly(t *testing.T) {
 		t.Fatalf("chdir project dir: %v", err)
 	}
 
-	if err := runClone([]string{"-f", "repos.list"}); err == nil {
+	stderr := captureStderr(t, func() {
+		err = runClone([]string{"-f", "repos.list"})
+	})
+	if err == nil {
 		t.Fatalf("expected error for non-existent commit SHA, got nil")
+	}
+	if !strings.Contains(stderr, "full 40-character SHA") {
+		t.Fatalf("expected guidance to use full SHA, got stderr %q", stderr)
 	}
 	if _, err := os.Stat(filepath.Join(projectDir, "missing-sha")); err == nil {
 		t.Fatalf("expected failed commit clone directory to be cleaned up")
+	}
+}
+
+func TestCreateWorktreeRemoteFullSHAAndBranchTagPrecedence(t *testing.T) {
+	enableBareRepoAccess(t)
+
+	tmp := t.TempDir()
+	remotes := filepath.Join(tmp, "remotes")
+	mustMkdir(t, remotes)
+	remote := createBareRepo(t, remotes, "worktree-pins", "feature")
+	seed := filepath.Join(remotes, "worktree-pins-seed")
+	runGit(t, seed, "tag", "feature", "feature^")
+	mustWriteFile(t, filepath.Join(seed, "feature.txt"), "latest feature\n")
+	runGit(t, seed, "add", "feature.txt")
+	runGit(t, seed, "commit", "-m", "latest feature commit")
+	pinnedSHA := strings.TrimSpace(runGit(t, seed, "rev-parse", "HEAD"))
+	runGit(t, seed, "push", "origin", "refs/heads/feature", "--tags")
+
+	projectDir := filepath.Join(tmp, "workspace")
+	base := filepath.Join(projectDir, "worktree-pins")
+	mustMkdir(t, projectDir)
+	defaultBranch := strings.TrimSpace(runGit(t, "", "--git-dir", remote, "symbolic-ref", "--short", "HEAD"))
+	runGit(t, "", "clone", "--single-branch", "--branch", defaultBranch, "file://"+remote, base)
+	s := state{baseDir: projectDir}
+
+	if _, err := s.createWorktreeForBranch(base, pinnedSHA[:10], "", "single"); err == nil {
+		t.Fatalf("expected unavailable abbreviated SHA to fail")
+	} else if !strings.Contains(err.Error(), "full 40-character SHA") {
+		t.Fatalf("expected guidance to use full SHA, got %v", err)
+	}
+
+	if _, err := s.createWorktreeForBranch(base, pinnedSHA, "", "single"); err != nil {
+		t.Fatalf("expected remote full SHA worktree to succeed: %v", err)
+	}
+	shaWorktree := filepath.Join(projectDir, "worktree-pins-"+pinnedSHA)
+	if got := strings.TrimSpace(runGit(t, shaWorktree, "rev-parse", "HEAD")); got != pinnedSHA {
+		t.Fatalf("expected worktree HEAD %s, got %s", pinnedSHA, got)
+	}
+
+	if _, err := s.createWorktreeForBranch(base, pinnedSHA[:10], "", "single"); err != nil {
+		t.Fatalf("expected locally resolvable abbreviated SHA worktree to succeed: %v", err)
+	}
+	shortSHAWorktree := filepath.Join(projectDir, "worktree-pins-"+pinnedSHA[:10])
+	if got := strings.TrimSpace(runGit(t, shortSHAWorktree, "rev-parse", "HEAD")); got != pinnedSHA {
+		t.Fatalf("expected abbreviated-SHA worktree HEAD %s, got %s", pinnedSHA, got)
+	}
+
+	if _, err := s.createWorktreeForBranch(base, "feature", "", "single"); err != nil {
+		t.Fatalf("expected branch to take precedence over same-named tag: %v", err)
+	}
+	branchWorktree := filepath.Join(projectDir, "worktree-pins-feature")
+	if got := strings.TrimSpace(runGit(t, branchWorktree, "rev-parse", "HEAD")); got != pinnedSHA {
+		t.Fatalf("expected branch worktree HEAD %s, got %s", pinnedSHA, got)
 	}
 }

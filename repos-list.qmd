@@ -18,7 +18,7 @@ Lines starting with `#` are comments and are ignored.
 
 ## Cloning a Specific Branch, Tag, or Commit
 
-Append `@branch`, `@tag`, or `@commit` (7–40 hex SHA) to check out a specific ref:
+Append `@branch`, `@tag`, or a commit SHA to check out a specific ref:
 
 ```
 owner/repo@develop
@@ -26,7 +26,14 @@ owner/repo@v1.0.0
 owner/repo@a1b2c3d4e5
 ```
 
-Tags and commit SHAs are checked out in detached `HEAD` state.
+Branches take precedence over tags, and tags take precedence over commit SHAs
+when the same value could identify more than one ref. Tags and commit SHAs are
+checked out in detached `HEAD` state. A full 40-character commit SHA can be
+fetched directly from the remote. An abbreviated SHA (7–39 hexadecimal
+characters) is used only if it resolves to exactly one commit in the objects
+already available locally; it is not fetched by prefix. If it cannot be
+resolved locally, use the full SHA. Pinning does not automatically deepen or
+unshallow a repository.
 
 Use `@branch` without a repository name to clone only that branch from the most
 recently listed repository (or the current repository if none has been listed
