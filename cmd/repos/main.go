@@ -845,12 +845,43 @@ func isFullCommitSHA(ref string) bool {
 	return len(ref) == 40 && isCommitSHA(ref)
 }
 
+// Use literal object IDs, not rev-parse's DWIM ref-name resolution: a
+// same-named local tag or branch must not redirect an explicit commit pin.
 func resolveCommit(repo, ref string) (string, error) {
-	out, err := gitcmd.RunGit(repo, "rev-parse", "--verify", "--end-of-options", ref+"^{commit}")
+	if !isCommitSHA(ref) {
+		return "", fmt.Errorf("invalid commit SHA %q", ref)
+	}
+	out, err := gitcmd.RunGit(repo, "rev-parse", "--disambiguate="+strings.ToLower(ref))
 	if err != nil {
 		return "", err
 	}
-	return strings.TrimSpace(out), nil
+	matches := strings.Fields(out)
+	if len(matches) != 1 || !isFullCommitSHA(matches[0]) {
+		return "", fmt.Errorf("commit SHA %q is missing or ambiguous", ref)
+	}
+	kind, err := gitcmd.RunGit(repo, "cat-file", "-t", matches[0])
+	if err != nil {
+		return "", err
+	}
+	if kind != "commit" {
+		return "", fmt.Errorf("object %q is not a commit", ref)
+	}
+	return matches[0], nil
+}
+
+// ls-remote patterns can match a suffix of a ref, even a nested branch.
+// Check the returned full ref name so only exact branches or tags take precedence.
+func remotePinRefExists(repo, remote, ref string) bool {
+	out, err := gitcmd.RunGit(repo, "ls-remote", "--exit-code", "--refs", "--", remote, ref)
+	if err != nil {
+		return false
+	}
+	for _, line := range strings.Split(out, "\n") {
+		if _, name, ok := strings.Cut(line, "\t"); ok && name == ref {
+			return true
+		}
+	}
+	return false
 }
 
 func (s *state) cloneOneRepo(ins instruction) (int, error) {
@@ -915,13 +946,13 @@ func (s *state) cloneOneRepo(ins instruction) (int, error) {
 	}
 
 	if ref != "" {
-		if _, err := gitcmd.RunGit("", "ls-remote", "--exit-code", "--heads", "--", repoURL, ref); err == nil {
+		if remotePinRefExists("", repoURL, "refs/heads/"+ref) {
 			cloneArgs2 := append(append([]string{}, cloneArgs...), "--branch", ref, "--", repoURL, dest)
 			fmt.Printf("Cloning %s → %s (branch %s)\n", remoteHTTPS, dest, ref)
 			if _, err := gitcmd.RunGit("", cloneArgs2...); err != nil {
 				return 1, err
 			}
-		} else if _, err := gitcmd.RunGit("", "ls-remote", "--exit-code", "--tags", "--", repoURL, "refs/tags/"+ref); err == nil {
+		} else if remotePinRefExists("", repoURL, "refs/tags/"+ref) {
 			cloneArgs2 := append(append([]string{}, cloneArgs...), "--branch", ref, "--", repoURL, dest)
 			fmt.Printf("Cloning %s → %s (tag %s)\n", remoteHTTPS, dest, ref)
 			if _, err := gitcmd.RunGit("", cloneArgs2...); err != nil {
@@ -941,11 +972,11 @@ func (s *state) cloneOneRepo(ins instruction) (int, error) {
 					_ = os.RemoveAll(dest)
 					return 1, err
 				}
-				if _, err := gitcmd.RunGit(dest, "fetch", "--depth", strconv.Itoa(ins.depth), "origin", ref); err != nil {
+				if _, err := gitcmd.RunGit(dest, "fetch", "--depth", strconv.Itoa(ins.depth), "origin", strings.ToLower(ref)); err != nil {
 					_ = os.RemoveAll(dest)
 					return 1, fmt.Errorf("commit %q not found on %q: %w", ref, remoteHTTPS, err)
 				}
-				resolved, err := resolveCommit(dest, "FETCH_HEAD")
+				resolved, err := resolveCommit(dest, ref)
 				if err != nil {
 					_ = os.RemoveAll(dest)
 					return 1, fmt.Errorf("failed to resolve fetched commit %q: %w", ref, err)
@@ -965,7 +996,7 @@ func (s *state) cloneOneRepo(ins instruction) (int, error) {
 				}
 				resolved, err := resolveCommit(dest, ref)
 				if err != nil && isFullCommitSHA(ref) {
-					if _, fetchErr := gitcmd.RunGit(dest, "fetch", "origin", ref); fetchErr == nil {
+					if _, fetchErr := gitcmd.RunGit(dest, "fetch", "origin", strings.ToLower(ref)); fetchErr == nil {
 						resolved, err = resolveCommit(dest, ref)
 					}
 				}
@@ -1131,7 +1162,7 @@ func (s *state) createWorktreeForBranch(base, branch, targetDir, fetchMode strin
 		return 0, nil
 	}
 
-	if _, err := gitcmd.RunGit(base, "ls-remote", "--exit-code", "--heads", "origin", branch); err == nil {
+	if remotePinRefExists(base, "origin", "refs/heads/"+branch) {
 		fmt.Printf("Branch exists: %s (on remote)\n", branch)
 		fmt.Printf("Adding worktree %s (tracking origin/%s)\n", dest, branch)
 		// Best-effort fetch of remote-tracking branch in single-branch clones.
@@ -1170,7 +1201,7 @@ func (s *state) createWorktreeForBranch(base, branch, targetDir, fetchMode strin
 		return 0, nil
 	}
 
-	if _, err := gitcmd.RunGit(base, "ls-remote", "--exit-code", "--tags", "origin", "refs/tags/"+branch); err == nil {
+	if remotePinRefExists(base, "origin", "refs/tags/"+branch) {
 		if _, err := gitcmd.RunGit(base, "fetch", "--tags", "origin"); err != nil {
 			return 1, err
 		}
@@ -1185,7 +1216,7 @@ func (s *state) createWorktreeForBranch(base, branch, targetDir, fetchMode strin
 	if isCommitSHA(branch) {
 		resolved, err := resolveCommit(base, branch)
 		if err != nil && isFullCommitSHA(branch) {
-			if _, fetchErr := gitcmd.RunGit(base, "fetch", "origin", branch); fetchErr == nil {
+			if _, fetchErr := gitcmd.RunGit(base, "fetch", "origin", strings.ToLower(branch)); fetchErr == nil {
 				resolved, err = resolveCommit(base, branch)
 			}
 		}

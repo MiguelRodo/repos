@@ -927,7 +927,9 @@ func TestRunClonePinnedCommitAndTag(t *testing.T) {
 	mustWriteFile(t, filepath.Join(work, "v2.txt"), "v2\n")
 	runGit(t, work, "add", "v2.txt")
 	runGit(t, work, "commit", "-m", "v2 on feature")
-	runGit(t, work, "push", "origin", "refs/heads/feature", "--tags")
+	// A nested branch with the tag's final component must not shadow that tag.
+	runGit(t, work, "branch", "nested/v1.0.0")
+	runGit(t, work, "push", "origin", "refs/heads/feature", "refs/heads/nested/v1.0.0", "--tags")
 
 	projectDir := filepath.Join(tmp, "workspace")
 	mustInitWorkspaceRepo(t, projectDir, fallbackRemote)
@@ -963,6 +965,9 @@ func TestRunClonePinnedCommitAndTag(t *testing.T) {
 		}
 		if _, err := os.Stat(filepath.Join(cloneDir, "v2.txt")); err == nil {
 			t.Fatalf("%s: unexpected v2.txt from later commit", dir)
+		}
+		if got := strings.TrimSpace(runGit(t, cloneDir, "rev-parse", "--abbrev-ref", "HEAD")); got != "HEAD" {
+			t.Fatalf("%s: expected detached HEAD, got %q", dir, got)
 		}
 	}
 	if got := strings.TrimSpace(runGit(t, filepath.Join(projectDir, "by-branch-tag-name"), "rev-parse", "HEAD")); got == pinnedSHA {
@@ -1016,11 +1021,14 @@ func TestCreateWorktreeRemoteFullSHAAndBranchTagPrecedence(t *testing.T) {
 	remote := createBareRepo(t, remotes, "worktree-pins", "feature")
 	seed := filepath.Join(remotes, "worktree-pins-seed")
 	runGit(t, seed, "tag", "feature", "feature^")
+	runGit(t, seed, "tag", "v1.0.0", "feature")
+	tagSHA := strings.TrimSpace(runGit(t, seed, "rev-parse", "refs/tags/v1.0.0"))
 	mustWriteFile(t, filepath.Join(seed, "feature.txt"), "latest feature\n")
 	runGit(t, seed, "add", "feature.txt")
 	runGit(t, seed, "commit", "-m", "latest feature commit")
 	pinnedSHA := strings.TrimSpace(runGit(t, seed, "rev-parse", "HEAD"))
-	runGit(t, seed, "push", "origin", "refs/heads/feature", "--tags")
+	runGit(t, seed, "branch", "nested/v1.0.0")
+	runGit(t, seed, "push", "origin", "refs/heads/feature", "refs/heads/nested/v1.0.0", "--tags")
 
 	projectDir := filepath.Join(tmp, "workspace")
 	base := filepath.Join(projectDir, "worktree-pins")
@@ -1043,6 +1051,8 @@ func TestCreateWorktreeRemoteFullSHAAndBranchTagPrecedence(t *testing.T) {
 		t.Fatalf("expected worktree HEAD %s, got %s", pinnedSHA, got)
 	}
 
+	// A local-only tag named after the abbreviation must not hijack a commit pin.
+	runGit(t, base, "tag", pinnedSHA[:10], "HEAD")
 	if _, err := s.createWorktreeForBranch(base, pinnedSHA[:10], "", "single"); err != nil {
 		t.Fatalf("expected locally resolvable abbreviated SHA worktree to succeed: %v", err)
 	}
@@ -1057,5 +1067,16 @@ func TestCreateWorktreeRemoteFullSHAAndBranchTagPrecedence(t *testing.T) {
 	branchWorktree := filepath.Join(projectDir, "worktree-pins-feature")
 	if got := strings.TrimSpace(runGit(t, branchWorktree, "rev-parse", "HEAD")); got != pinnedSHA {
 		t.Fatalf("expected branch worktree HEAD %s, got %s", pinnedSHA, got)
+	}
+
+	if _, err := s.createWorktreeForBranch(base, "v1.0.0", "", "single"); err != nil {
+		t.Fatalf("expected exact tag to take precedence over nested branch: %v", err)
+	}
+	tagWorktree := filepath.Join(projectDir, "worktree-pins-v1.0.0")
+	if got := strings.TrimSpace(runGit(t, tagWorktree, "rev-parse", "HEAD")); got != tagSHA {
+		t.Fatalf("expected tag worktree HEAD %s, got %s", tagSHA, got)
+	}
+	if got := strings.TrimSpace(runGit(t, tagWorktree, "rev-parse", "--abbrev-ref", "HEAD")); got != "HEAD" {
+		t.Fatalf("expected detached tag worktree, got %q", got)
 	}
 }
