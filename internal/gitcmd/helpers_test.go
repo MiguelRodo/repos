@@ -142,6 +142,7 @@ func TestFindWorktreeForBranch(t *testing.T) {
 
 func mustGit(t *testing.T, dir string, args ...string) {
 	t.Helper()
+	args = append([]string{"-c", "user.name=Test", "-c", "user.email=test@example.com"}, args...)
 	cmd := exec.Command("git", args...)
 	if dir != "" {
 		cmd.Dir = dir
