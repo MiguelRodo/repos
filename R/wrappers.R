@@ -50,8 +50,7 @@ repos_installed_cli_version <- function() {
   if (is.null(out) || length(out) == 0L) {
     return(NULL)
   }
-  # Strip a leading "v" if present (e.g. "v1.1.0" -> "1.1.0")
-  sub("^v", "", trimws(out[[1L]]))
+  sub("^(repos version )?v?", "", trimws(out[[1L]]))
 }
 
 #' Install the repos CLI

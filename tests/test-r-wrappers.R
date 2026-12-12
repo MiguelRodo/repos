@@ -65,6 +65,18 @@ test <- function(description, expr) {
   }
 }
 
+test("repos_installed_cli_version parses CLI output", {
+  local({
+    read_version <- repos_installed_cli_version
+    environment(read_version) <- environment()
+    Sys.which <- function(...) "repos"
+    system2 <- function(...) output
+    for (output in c("repos version 2.10.0", "v2.10.0", "2.10.0")) {
+      stopifnot(identical(read_version(), "2.10.0"))
+    }
+  })
+})
+
 test("repos_clone passes fetch policy to the CLI", {
   repos_clone()
   stopifnot(identical(test_args$args, "clone"))

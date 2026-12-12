@@ -5,6 +5,7 @@ A Python wrapper for the repos Go CLI that manages multiple related Git reposito
 """
 
 import os
+import re
 import sys
 import subprocess
 import warnings
@@ -66,8 +67,7 @@ def installed_cli_version() -> Optional[str]:
             check=False,
         )
         output = result.stdout.strip() or result.stderr.strip()
-        # Strip a leading "v" if present (e.g. "v1.1.0" → "1.1.0")
-        return output.lstrip("v") if output else None
+        return re.sub(r"^(repos version )?v?", "", output) if output else None
     except Exception:
         return None
 

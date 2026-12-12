@@ -245,6 +245,13 @@ def test_run_backward_compat():
     assert "test.sh" in test_args["args"]
     assert "--dry-run" in test_args["args"]
 
+def test_installed_cli_version():
+    from unittest.mock import patch
+    with patch("shutil.which", return_value="repos"), patch("subprocess.run") as run:
+        for output in ("repos version 2.10.0", "v2.10.0", "2.10.0"):
+            run.return_value.stdout = output
+            assert repos.installed_cli_version() == "2.10.0"
+
 def test_installed_cli_version_exception():
     import shutil
     import subprocess
@@ -306,7 +313,7 @@ if __name__ == "__main__":
     test("repos.run(file='custom.list')", test_run_file)
     test("repos.run_raw('--script', 'test.sh', '--dry-run') backward compatibility", test_run_backward_compat)
 
-    test("repos.installed_cli_version() handles subprocess Exception", test_installed_cli_version_exception)
+    test("repos.installed_cli_version() parses CLI output", test_installed_cli_version)
 
     test("repos.bundled_cli_version() returns string", test_bundled_cli_version)
 
