@@ -33,9 +33,11 @@ repos clone
 This clones all listed repositories into the parent directory of your current
 location.
 
-By default, `repos clone` uses `--fetch-all-deferred`: a fast single-branch
-clone plus immediate wildcard fetch-refspec restoration. You can also use
-`--fetch-single` (strict isolation) or `--fetch-all` (full clone upfront).
+**New independent clones now track only the selected branch and the remote's
+default branch.** Use `repos clone --fetch-all-deferred` to restore the
+previous behaviour of fetching all branches on later fetches. Existing
+clones keep their settings. Learn how to [merge another branch or switch to
+all branches](clone.qmd#change-tracked-branches).
 
 ## Commands and capabilities
 

@@ -27,7 +27,6 @@ jobs:
 
       - name: Run Go tests
         run: |
-          cd cmd/repos
           go test ./... -v
 
   wrapper-tests:

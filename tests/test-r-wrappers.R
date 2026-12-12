@@ -65,7 +65,28 @@ test <- function(description, expr) {
   }
 }
 
-# Test repos_workspace with idiomatic syntax
+test("repos_clone passes fetch policy to the CLI", {
+  repos_clone()
+  stopifnot(identical(test_args$args, "clone"))
+  modes <- c(default = "--fetch-default", single = "--fetch-single",
+             deferred = "--fetch-all-deferred", all = "--fetch-all")
+  for (mode in names(modes)) {
+    repos_clone(fetch_mode = mode)
+    stopifnot(identical(test_args$args, c("clone", modes[[mode]])))
+  }
+  for (branches in list(c("develop", "testing"), "develop,testing")) {
+    repos_clone(fetch_branches = branches)
+    stopifnot(identical(test_args$args, c("clone", shQuote("--fetch-branches=develop,testing"))))
+  }
+})
+
+test("repos_clone rejects conflicting modes and empty branch lists", {
+  stopifnot(inherits(try(repos_clone(fetch_mode = "single", fetch_branches = "testing"),
+                        silent = TRUE), "try-error"))
+  stopifnot(inherits(try(repos_clone(fetch_branches = character()),
+                        silent = TRUE), "try-error"))
+})
+
 test("repos_clone(depth = 1)", {
   repos_clone(depth = 1)
   stopifnot(test_args$command == "repos")

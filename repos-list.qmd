@@ -33,11 +33,24 @@ literal Git object IDs rather than interpreting other local ref names. Tags and 
 checked out in detached `HEAD` state. A full 40-character commit SHA can be
 fetched directly from the remote. An abbreviated SHA (7–39 hexadecimal
 characters) is used only if it matches exactly one local Git object and that
-object is a commit; it is not fetched by prefix. If it cannot be
-resolved locally, use the full SHA. Pinning does not automatically deepen or
-unshallow a repository.
+object is a commit. Identifying an abbreviated SHA can require downloading
+additional branch history temporarily. Prefer the full SHA to avoid this
+extra transfer. Pinning does not automatically deepen or unshallow a repository.
 
-Use `@branch` without a repository name to clone only that branch from the most
+**New independent clones track the requested branch and the remote's default
+branch by default.** With an unqualified entry or a detached pin, only the
+default branch is tracked. To keep fetching all branches after the initial
+clone, add `--fetch-all-deferred`. See [how to merge another branch or change
+an existing clone](clone.qmd#change-tracked-branches).
+
+```text
+MiguelRodo/lectures@sta2005s --fetch-branches=develop,testing
+```
+
+This checks out `sta2005s` and tracks it alongside the remote's default
+branch, `develop` and `testing`. Use exact names without wildcards.
+
+Use `@branch` without a repository name to select a branch from the most
 recently listed repository (or the current repository if none has been listed
 yet):
 
@@ -91,7 +104,12 @@ owner/repo
 @bugfix-123 --worktree
 ```
 
-This produces a full clone of `owner/repo` plus two worktrees.
+This creates a base clone of `owner/repo` plus two worktrees. They share
+one object database and fetch configuration. The shared clone tracks the
+remote's default branch, `feature-x`, `bugfix-123` and any extra branches
+specified with `--fetch-branches=...` across the group. Use `--fetch-default`
+or `--fetch-branches=...` for this group. The CLI rejects `--fetch-single`,
+`--fetch-all-deferred` and `--fetch-all` for shared worktrees.
 
 If the file begins with a bare `@branch --worktree` line and no repository has
 been listed yet, the current local repository's remote is used as the fallback
@@ -119,9 +137,11 @@ bottom of the file applies to repositories listed above it.
 | `--private` | Create all repositories as private by default (the default) |
 | `--codespaces` | Configure Codespaces authentication for all repositories |
 | `--worktree` | Use worktrees instead of separate clones for all `@branch` lines |
-| `--fetch-all-deferred` | *(Default)* Fast single-branch clone; wildcard refspec restored immediately |
-| `--fetch-single` | Keep restricted single-branch refspec (CI/CD or metered connections) |
-| `--fetch-all` | Full clone — all remote branches downloaded upfront |
+| `--fetch-default` | **Default**. Track the selected branch and the remote's default branch |
+| `--fetch-single` | Fetch only the selected ref |
+| `--fetch-branches=develop,testing` | Also track the named branches alongside the selected and default branches |
+| `--fetch-all-deferred` | Previous default. Fetch the selected ref first and all branches on later fetches |
+| `--fetch-all` | Fetch all branches immediately |
 | `--depth <n>` | Opt-in shallow clone depth for all clone operations |
 | `--force` | On a global-only flag line, make the other flag(s) on that line override conflicting per-line flags |
 
@@ -135,9 +155,9 @@ Precedence rules:
 
 Per-line `--public`/`--private` flags always override the global default.
 
-`--fetch-single`, `--fetch-all-deferred`, `--fetch-all`, and `--depth <n>` may also be
-specified per-line to override global clone behavior for a specific
-repository or `@branch` line.
+You can specify any one fetch mode and an optional `--depth <n>` on a
+repository or `@branch` line. For example, use `--fetch-default` on one
+entry to override a global `--fetch-all-deferred` setting.
 
 ## Pipeline-only per-line skip
 

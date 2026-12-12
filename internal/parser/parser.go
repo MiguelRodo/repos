@@ -9,6 +9,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"regexp"
+	"strconv"
 	"strings"
 	"sync"
 )
@@ -58,14 +59,14 @@ func ParseList(r io.Reader, opts Options) ([]Instruction, error) {
 	globalWorktree := opts.GlobalWorktree
 	globalFetchMode := opts.GlobalFetchMode
 	if globalFetchMode == "" {
-		globalFetchMode = "deferred"
+		globalFetchMode = "default"
 	}
 	globalWorktreeForced := false
 	globalFetchModeForced := false
 
 	for _, raw := range lines {
 		line := trimLine(raw)
-		if line == "" || !lineIsGlobalFlagsOnly(line) {
+		if line == "" || !LineIsGlobalFlagsOnly(line) {
 			continue
 		}
 		parts := strings.Fields(line)
@@ -77,28 +78,16 @@ func ParseList(r io.Reader, opts Options) ([]Instruction, error) {
 			}
 		}
 		for _, tok := range parts {
-			switch tok {
-			case "--worktree":
-				if !opts.CLIWorktreeSet {
-					globalWorktree = true
-					if lineForce {
-						globalWorktreeForced = true
-					}
-				}
-			case "--fetch-all-deferred":
-				if !opts.CLIFetchModeSet {
-					globalFetchMode = "deferred"
-					globalFetchModeForced = lineForce
-				}
-			case "--fetch-single":
-				if !opts.CLIFetchModeSet {
-					globalFetchMode = "single"
-					globalFetchModeForced = lineForce
-				}
-			case "--fetch-all":
-				if !opts.CLIFetchModeSet {
-					globalFetchMode = "all"
-					globalFetchModeForced = lineForce
+			if mode, err := FetchModeFlag(tok); err != nil {
+				return nil, err
+			} else if mode != "" && !opts.CLIFetchModeSet {
+				globalFetchMode = mode
+				globalFetchModeForced = lineForce
+			}
+			if tok == "--worktree" && !opts.CLIWorktreeSet {
+				globalWorktree = true
+				if lineForce {
+					globalWorktreeForced = true
 				}
 			}
 		}
@@ -109,7 +98,7 @@ func ParseList(r io.Reader, opts Options) ([]Instruction, error) {
 	sc := bufio.NewScanner(strings.NewReader(string(content)))
 	for sc.Scan() {
 		line := trimLine(sc.Text())
-		if line == "" || lineIsGlobalFlagsOnly(line) {
+		if line == "" || LineIsGlobalFlagsOnly(line) {
 			continue
 		}
 		first := strings.Fields(line)[0]
@@ -146,7 +135,7 @@ func ParseList(r io.Reader, opts Options) ([]Instruction, error) {
 	for sc.Scan() {
 		lineNum++
 		trimmed := trimLine(sc.Text())
-		if trimmed == "" || lineIsGlobalFlagsOnly(trimmed) {
+		if trimmed == "" || LineIsGlobalFlagsOnly(trimmed) {
 			continue
 		}
 
@@ -173,7 +162,25 @@ func ParseList(r io.Reader, opts Options) ([]Instruction, error) {
 				return nil, fmt.Errorf("line %d: missing branch/revision", lineNum)
 			}
 			useWorktree := globalWorktree
-			for _, tok := range rest {
+			for i := 0; i < len(rest); i++ {
+				tok := rest[i]
+				if _, next, ok, err := ParseDepthToken(rest, i); ok {
+					if err != nil {
+						return nil, fmt.Errorf("line %d: %w", lineNum, err)
+					}
+					i = next
+					continue
+				}
+				if mode, err := FetchModeFlag(tok); err != nil {
+					return nil, fmt.Errorf("line %d: %w", lineNum, err)
+				} else if mode != "" {
+					if repoType == repoTypeHuggingFace {
+						ins.Warnings = append(ins.Warnings, fmt.Sprintf("%s ignored on huggingface line", tok))
+					} else if !ignoreLineFlags && !fetchModeLocked {
+						ins.FetchMode = mode
+					}
+					continue
+				}
 				switch tok {
 				case "--dont-run":
 					ins.DontRun = true
@@ -187,25 +194,6 @@ func ParseList(r io.Reader, opts Options) ([]Instruction, error) {
 					if repoType == repoTypeHuggingFace {
 						ins.Warnings = append(ins.Warnings, fmt.Sprintf("%s ignored on huggingface line", tok))
 					} else if !ignoreLineFlags && !fetchModeLocked {
-						ins.AllBranches = true
-					}
-				case "--fetch-all-deferred":
-					if repoType == repoTypeHuggingFace {
-						ins.Warnings = append(ins.Warnings, "--fetch-all-deferred ignored on huggingface line")
-					} else if !ignoreLineFlags && !fetchModeLocked {
-						ins.FetchMode = "deferred"
-					}
-				case "--fetch-single":
-					if repoType == repoTypeHuggingFace {
-						ins.Warnings = append(ins.Warnings, "--fetch-single ignored on huggingface line")
-					} else if !ignoreLineFlags && !fetchModeLocked {
-						ins.FetchMode = "single"
-					}
-				case "--fetch-all":
-					if repoType == repoTypeHuggingFace {
-						ins.Warnings = append(ins.Warnings, "--fetch-all ignored on huggingface line")
-					} else if !ignoreLineFlags && !fetchModeLocked {
-						ins.FetchMode = "all"
 						ins.AllBranches = true
 					}
 				case "--public", "--private", "--codespaces", "--force":
@@ -253,7 +241,25 @@ func ParseList(r io.Reader, opts Options) ([]Instruction, error) {
 		ins.CloneURL = repoNoRef
 		ins.RemoteURL = specToHTTPS(repoNoRef)
 
-		for _, tok := range rest {
+		for i := 0; i < len(rest); i++ {
+			tok := rest[i]
+			if _, next, ok, err := ParseDepthToken(rest, i); ok {
+				if err != nil {
+					return nil, fmt.Errorf("line %d: %w", lineNum, err)
+				}
+				i = next
+				continue
+			}
+			if mode, err := FetchModeFlag(tok); err != nil {
+				return nil, fmt.Errorf("line %d: %w", lineNum, err)
+			} else if mode != "" {
+				if ins.RepoType == repoTypeHuggingFace {
+					ins.Warnings = append(ins.Warnings, fmt.Sprintf("%s ignored on huggingface line", tok))
+				} else if !ignoreLineFlags && !fetchModeLocked {
+					ins.FetchMode = mode
+				}
+				continue
+			}
 			switch tok {
 			case "--dont-run":
 				ins.DontRun = true
@@ -261,25 +267,6 @@ func ParseList(r io.Reader, opts Options) ([]Instruction, error) {
 				if ins.RepoType == repoTypeHuggingFace {
 					ins.Warnings = append(ins.Warnings, fmt.Sprintf("%s ignored on huggingface line", tok))
 				} else if !ignoreLineFlags && !fetchModeLocked {
-					ins.AllBranches = true
-				}
-			case "--fetch-all-deferred":
-				if ins.RepoType == repoTypeHuggingFace {
-					ins.Warnings = append(ins.Warnings, "--fetch-all-deferred ignored on huggingface line")
-				} else if !ignoreLineFlags && !fetchModeLocked {
-					ins.FetchMode = "deferred"
-				}
-			case "--fetch-single":
-				if ins.RepoType == repoTypeHuggingFace {
-					ins.Warnings = append(ins.Warnings, "--fetch-single ignored on huggingface line")
-				} else if !ignoreLineFlags && !fetchModeLocked {
-					ins.FetchMode = "single"
-				}
-			case "--fetch-all":
-				if ins.RepoType == repoTypeHuggingFace {
-					ins.Warnings = append(ins.Warnings, "--fetch-all ignored on huggingface line")
-				} else if !ignoreLineFlags && !fetchModeLocked {
-					ins.FetchMode = "all"
 					ins.AllBranches = true
 				}
 			case "-w", "--worktree":
@@ -347,24 +334,69 @@ func trimLine(line string) string {
 
 func isGlobalFlagToken(tok string) bool {
 	switch tok {
-	case "--codespaces", "--public", "--private", "--worktree", "--fetch-all-deferred", "--fetch-single", "--fetch-all", "--force":
+	case "--codespaces", "--public", "--private", "--worktree", "--force", "--depth":
 		return true
 	default:
-		return false
+		mode, _ := FetchModeFlag(tok)
+		return mode != ""
 	}
 }
 
-func lineIsGlobalFlagsOnly(line string) bool {
+func LineIsGlobalFlagsOnly(line string) bool {
 	parts := strings.Fields(line)
 	if len(parts) == 0 {
 		return false
 	}
-	for _, tok := range parts {
+	for i := 0; i < len(parts); i++ {
+		tok := parts[i]
+		if tok == "--depth" {
+			if i+1 >= len(parts) {
+				return false
+			}
+			i++
+			continue
+		}
+		if strings.HasPrefix(tok, "--depth=") {
+			if strings.TrimPrefix(tok, "--depth=") == "" {
+				return false
+			}
+			continue
+		}
 		if !isGlobalFlagToken(tok) {
 			return false
 		}
 	}
 	return true
+}
+
+func parseDepthValue(raw string) (int, error) {
+	depth, err := strconv.Atoi(strings.TrimSpace(raw))
+	if err != nil || depth <= 0 {
+		return 0, fmt.Errorf("error: invalid --depth value %q (must be a positive integer)", raw)
+	}
+	return depth, nil
+}
+
+func ParseDepthToken(tokens []string, i int) (depth int, next int, ok bool, err error) {
+	tok := tokens[i]
+	if tok == "--depth" {
+		if i+1 >= len(tokens) {
+			return 0, i, true, errors.New("error: missing value for --depth")
+		}
+		d, derr := parseDepthValue(tokens[i+1])
+		if derr != nil {
+			return 0, i, true, derr
+		}
+		return d, i + 1, true, nil
+	}
+	if strings.HasPrefix(tok, "--depth=") {
+		d, derr := parseDepthValue(strings.TrimPrefix(tok, "--depth="))
+		if derr != nil {
+			return 0, i, true, derr
+		}
+		return d, i, true, nil
+	}
+	return 0, i, false, nil
 }
 
 func isWindowsAbsPath(s string) bool {
@@ -621,4 +653,23 @@ func OwnerRepoFromRemote(remote string) (string, error) {
 		return "", errors.New("invalid owner/repo")
 	}
 	return candidate, nil
+}
+
+// FetchModeFlag recognises the same fetch options in global and per-entry flags.
+func FetchModeFlag(tok string) (string, error) {
+	switch tok {
+	case "--fetch-default", "--fetch-single", "--fetch-all":
+		return strings.TrimPrefix(tok, "--fetch-"), nil
+	case "--fetch-all-deferred":
+		return "deferred", nil
+	}
+	if names, ok := strings.CutPrefix(tok, "--fetch-branches="); ok {
+		for _, name := range strings.Split(names, ",") {
+			if err := validateBranch(name); err != nil {
+				return "branches=", fmt.Errorf("--fetch-branches: %w", err)
+			}
+		}
+		return "branches=" + names, nil
+	}
+	return "", nil
 }
