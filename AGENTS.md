@@ -13,7 +13,8 @@
 
 - Clone beside the workspace (parent directory), respecting custom target names and existing repositories. Never overwrite user changes or discard local refs/worktrees just to make a clone succeed.
 - A bare `@ref` uses the previous repository or the current repository's remote as fallback. Preserve branch/tag/commit resolution and detached HEAD for pinned tags/commits.
-- Separate clone from worktree semantics. Default `--fetch-all-deferred` initially fetches the selected branch and restores a wildcard refspec; `--fetch-single` keeps the restricted refspec; `--fetch-all` fetches all branches up front. Shallow depth is opt-in. See `repos-list.qmd` for flag precedence, `--force` and per-line overrides; do not generalise visibility precedence to clone flags.
+- New independent clones default to `--fetch-default`. Persist exact, deduplicated refspecs for the selected branch and remote symbolic HEAD branch. `--fetch-branches=...` adds exact names. Preserve strict `--fetch-single`, legacy `--fetch-all-deferred`, immediate `--fetch-all` and opt-in shallow depth. Keep existing clone refspecs on reruns.
+- Worktrees are opt-in. Plan the shared default, required branches and extras before fetching. Reject single, deferred and all modes for shared worktrees. See `repos-list.qmd` for flag precedence, `--force` and per-line overrides. Keep visibility precedence separate.
 - Keep supported Hugging Face entries and their explicit CLI dependency separate from Git-only behaviour. Do not add runtime dependencies on Python, R, jq or curl to implement ordinary Go commands. Prefer Go standard library and existing Git/gh or explicitly supported tool integration.
 - Validate user inputs, avoid shell interpolation of untrusted arguments, use temporary local repositories for tests, and preserve authentication/user configuration.
 

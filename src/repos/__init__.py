@@ -8,7 +8,7 @@ import os
 import sys
 import subprocess
 import warnings
-from typing import Optional, List, Union
+from typing import Optional, List, Sequence, Union
 
 __version__ = "2.0.0"
 
@@ -430,6 +430,7 @@ def clone(
     debug_file: Optional[Union[bool, str]] = None,
     fetch_mode: Optional[str] = None,
     depth: Optional[int] = None,
+    fetch_branches: Optional[Union[str, Sequence[str]]] = None,
     **kwargs
 ):
     """
@@ -448,16 +449,14 @@ def clone(
 
     Global flags in repos.list (``--worktree``) are automatically applied.
 
-    **Fetch modes** control how the local ``.git/config`` fetch refspec is set
-    after cloning:
+    Fetch modes for new independent clones:
 
-    * ``"deferred"`` *(default)* — fast ``--single-branch`` clone, but the
-      wildcard fetch refspec is immediately restored so that normal
-      multi-branch Git commands work after a subsequent ``git fetch``.
-    * ``"single"`` — keep the restricted single-branch refspec for maximum
-      isolation; best for CI/CD, monorepos, or metered connections.
-    * ``"all"`` — full clone without ``--single-branch``; all remote branches
-      are downloaded upfront.
+    * ``"default"`` tracks the requested branch and the remote default branch.
+      This is the CLI default.
+    * ``"single"`` fetches only the requested ref.
+    * ``"deferred"`` restores the previous behaviour of fetching the selected
+      ref first and all branches on later fetches.
+    * ``"all"`` fetches all branches immediately.
 
     Args:
         file: Path to repos list file (default: repos.list, or
@@ -465,8 +464,10 @@ def clone(
         debug: If True, enable debug tracing to stderr
         debug_file: Enable debug tracing to file (auto-generated if True,
             or specify an explicit path)
-        fetch_mode: One of ``"deferred"`` (default), ``"single"``, or
-            ``"all"``.  Overrides the global fetch mode for all repos.
+        fetch_mode: Leave unset to respect the list file, or select a mode above.
+        fetch_branches: Sequence or comma-separated string of extra branches to
+            track alongside the requested and default branches. Leave fetch_mode
+            unset when using this option.
         depth: Optional shallow clone depth. Must be a positive integer.
         **kwargs: Additional keyword arguments (captured but ignored, for extensibility)
 
@@ -477,6 +478,7 @@ def clone(
         >>> clone()
         >>> clone(file="my-repos.list")
         >>> clone(debug=True)
+        >>> clone(fetch_branches=["develop", "testing"])
         >>> clone(fetch_mode="single")   # CI/CD — strict single-branch isolation
         >>> clone(fetch_mode="all")      # download all branches upfront
         >>> clone(depth=1)               # opt-in shallow clone
@@ -495,8 +497,19 @@ def clone(
         else:
             script_args.extend(["--debug-file", debug_file])
 
-    if fetch_mode is not None:
+    if fetch_branches is not None:
+        if fetch_mode is not None:
+            raise ValueError("Use only one of fetch_mode and fetch_branches")
+        if isinstance(fetch_branches, str):
+            fetch_branches = [fetch_branches]
+        if not isinstance(fetch_branches, Sequence) or not fetch_branches or not all(
+            isinstance(name, str) and name for name in fetch_branches
+        ):
+            raise ValueError("fetch_branches must contain non-empty branch names")
+        script_args.append("--fetch-branches=" + ",".join(fetch_branches))
+    elif fetch_mode is not None:
         _fetch_flag_map = {
+            "default":  "--fetch-default",
             "deferred": "--fetch-all-deferred",
             "single":   "--fetch-single",
             "all":      "--fetch-all",
@@ -504,7 +517,7 @@ def clone(
         flag = _fetch_flag_map.get(fetch_mode)
         if flag is None:
             raise ValueError(
-                f"fetch_mode must be 'deferred', 'single', or 'all'; got: {fetch_mode!r}"
+                f"fetch_mode must be 'default', 'deferred', 'single', or 'all'; got: {fetch_mode!r}"
             )
         script_args.append(flag)
 

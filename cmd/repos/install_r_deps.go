@@ -62,7 +62,7 @@ func runInstallRDeps(args []string) error {
 		startDir:        cwd,
 		baseDir:         cwd,
 		reposFile:       resolveReposListFile(*reposFile),
-		globalFetchMode: "deferred",
+		globalFetchMode: "default",
 		seenRemoteLocal: map[string]string{},
 		plan:            map[string]planInfo{},
 	}

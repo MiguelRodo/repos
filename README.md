@@ -52,12 +52,30 @@ Hugging Face entries (`hf:...`) require `huggingface-cli`
 
 ### Fetch modes
 
-`repos clone` supports explicit fetch behaviour:
+**New independent clones now track only the selected branch and the remote's
+default branch.** Scripts that expect later fetches to include every branch
+can use `repos clone --fetch-all-deferred`. Existing clones keep their settings.
 
-- `--fetch-all-deferred` *(default)*: fast `--single-branch` clone, then restore wildcard fetch refspec
-- `--fetch-single`: keep strict single-branch refspec isolation
-- `--fetch-all`: full clone with all branches fetched upfront
-- `--depth <n>`: opt-in shallow clone depth (fast clone with truncated history)
+For example, `MiguelRodo/lectures@sta2005s` checks out `sta2005s`. If the
+remote's default branch is `main`, you can run `git fetch && git merge origin/main`
+inside the clone. An entry without a branch tracks just the remote default.
+
+- `--fetch-default` selects this default policy explicitly.
+- `--fetch-branches=develop,testing` also tracks the named branches.
+- `--fetch-single` fetches only the selected ref.
+- `--fetch-all` downloads every branch immediately.
+- `--depth <n>` separately limits history depth.
+
+Inside an existing clone, use native Git to [change which branches you
+track](https://miguelrodo.github.io/repos/clone.html#change-tracked-branches).
+
+```bash
+# Merge another branch once without changing future fetches
+git fetch origin refs/heads/another-course && git merge FETCH_HEAD
+
+# Or permanently track all branches
+git remote set-branches origin '*' && git fetch origin
+```
 
 ## Commands and capabilities
 

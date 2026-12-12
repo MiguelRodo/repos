@@ -35,9 +35,11 @@ func runClone(args []string) error {
 	fs.BoolVar(debug, "d", false, "enable debug")
 	debugFile := fs.String("debug-file", "", "write debug output to file (auto-generate temp if no path given)")
 	globalWorktree := fs.Bool("worktree", false, "create @branch as worktrees by default")
-	fetchDeferred := fs.Bool("fetch-all-deferred", false, "deferred fetch mode")
-	fetchSingle := fs.Bool("fetch-single", false, "single fetch mode")
-	fetchAll := fs.Bool("fetch-all", false, "all fetch mode")
+	fs.Bool("fetch-default", false, "fetch selected branch and remote default")
+	fs.String("fetch-branches", "", "extra branches, separated by commas")
+	fs.Bool("fetch-all-deferred", false, "deferred fetch mode")
+	fs.Bool("fetch-single", false, "single fetch mode")
+	fs.Bool("fetch-all", false, "all fetch mode")
 	depth := fs.Int("depth", 0, "opt-in shallow clone depth")
 	force := fs.Bool("force", false, "ignore per-line flag overrides")
 	create := fs.Bool("create", false, "create missing remote branches when requested branch is absent")
@@ -63,15 +65,27 @@ func runClone(args []string) error {
 	}
 	defer closeDebug()
 
-	globalFetchMode := "deferred"
-	if *fetchSingle {
-		globalFetchMode = "single"
-	}
-	if *fetchAll {
-		globalFetchMode = "all"
-	}
-	if *fetchDeferred {
-		globalFetchMode = "deferred"
+	globalFetchMode := "default"
+	fetchSet := false
+	fs.Visit(func(f *flag.Flag) {
+		if err != nil || !strings.HasPrefix(f.Name, "fetch-") {
+			return
+		}
+		tok := "--" + f.Name
+		if f.Name == "fetch-branches" {
+			tok += "=" + f.Value.String()
+		} else if f.Value.String() != "true" {
+			return
+		}
+		if fetchSet {
+			err = errors.New("choose only one fetch mode")
+			return
+		}
+		globalFetchMode, err = parser.FetchModeFlag(tok)
+		fetchSet = true
+	})
+	if err != nil {
+		return err
 	}
 	depthSet := false
 	for i := 0; i < len(processedArgs); i++ {
@@ -98,7 +112,7 @@ func runClone(args []string) error {
 		globalDepth:           *depth,
 		globalDepthForced:     false,
 		cliWorktreeSet:        *globalWorktree,
-		cliFetchModeSet:       *fetchDeferred || *fetchSingle || *fetchAll,
+		cliFetchModeSet:       fetchSet,
 		cliDepthSet:           depthSet,
 		cliForce:              *force,
 		allowCreate:           *create,
@@ -142,7 +156,7 @@ func runClone(args []string) error {
 	fmt.Printf("  Instructions processed: %d\n", st.counts.total)
 	fmt.Printf("  Skipped (already present): %d\n", st.counts.skipped)
 	fmt.Printf("  Cloned (full): %d\n", st.counts.clonedFull)
-	fmt.Printf("  Cloned (single-branch): %d\n", st.counts.clonedBranch)
+	fmt.Printf("  Cloned (selected refs): %d\n", st.counts.clonedBranch)
 	fmt.Printf("  Worktrees added: %d\n", st.counts.worktrees)
 	fmt.Printf("  Errors: %d\n", st.counts.errors)
 

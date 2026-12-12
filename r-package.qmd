@@ -46,13 +46,18 @@ your current location.
 `hf:` prefix (for example, `hf:datasets/org/data@dev`). This requires
 `huggingface-cli` (`pip install huggingface_hub[cli]`).
 
-`repos_clone()` supports explicit fetch modes:
+`repos_clone()` uses the [clone fetch policy](clone.qmd). **New independent clones now
+track only the requested branch and the remote's default branch** unless
+the list file or an explicit option specifies another mode. Use
+`fetch_mode = "deferred"` for the previous behaviour.
 
 ```r
-repos_clone(fetch_mode = "deferred")  # default: fast clone, then restore wildcard refspec
-repos_clone(fetch_mode = "single")    # strict single-branch isolation
-repos_clone(fetch_mode = "all")       # full clone (all branches upfront)
-repos_clone(depth = 1)                # opt-in shallow clone
+repos_clone(fetch_mode = "default")  # requested and remote default branches
+repos_clone(fetch_branches = c("develop", "testing"))  # also track these branches
+repos_clone(fetch_mode = "single")   # only the requested ref
+repos_clone(fetch_mode = "deferred") # all branches on subsequent fetches
+repos_clone(fetch_mode = "all")      # all branches immediately
+repos_clone(depth = 1)               # opt-in shallow clone
 ```
 
 ### Step 3 — Open in your IDE (optional)

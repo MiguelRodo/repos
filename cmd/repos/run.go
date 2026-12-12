@@ -85,7 +85,7 @@ func runRun(args []string) error {
 		startDir:        cwd,
 		baseDir:         cwd,
 		reposFile:       opts.reposFile,
-		globalFetchMode: "deferred",
+		globalFetchMode: "default",
 		seenRemoteLocal: map[string]string{},
 		plan:            map[string]planInfo{},
 	}

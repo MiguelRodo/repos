@@ -43,15 +43,22 @@ type state struct {
 	cliForce              bool
 	currentRepoHTTPS      string
 	fallbackRepoHTTPS     string
-	fallbackRepoLocal     string
 	cloneDest             string
 	seenRemoteLocal       map[string]string
 	plan                  map[string]planInfo
+	lines                 []cloneLine
 	counts                counters
 }
 
+type cloneLine struct {
+	text string
+	instruction
+	worktrees *worktreePlan
+	earlyBase bool
+}
+
 type planInfo struct {
-	hasFull  bool
+	full     instruction
 	baseName string
 	refCount int
 }
@@ -148,14 +155,23 @@ Run 'repos <command> --help' for more information.
 
 func cloneUsage() {
 	fmt.Print(`Usage: repos clone [--file <repo-list>] [--debug] [--debug-file [file]] [--worktree] [--create]
-                   [--fetch-all-deferred|--fetch-single|--fetch-all] [--depth <n>]
+                   [--fetch-default|--fetch-branches=a,b|--fetch-single|--fetch-all-deferred|--fetch-all]
+                   [--depth <n>]
                    [--force]
 
 Fetch modes:
-  --fetch-all-deferred   (default) clone with --single-branch then restore wildcard refspec
+  --fetch-default        track the selected branch and remote default (new default)
+  --fetch-branches=a,b   also track a and b
+  --fetch-all-deferred   old default: clone one ref, then track all branches
   --fetch-single         keep strict single-branch refspec
   --fetch-all            full clone of all branches
   --depth <n>            opt-in shallow clone depth (must be > 0)
+
+Existing clones keep their settings. Inside a clone:
+  Merge once:   git fetch origin refs/heads/other && git merge FETCH_HEAD
+  Track one:    git remote set-branches --add origin other && git fetch origin
+  Track all:    git remote set-branches origin '*' && git fetch origin
+Shared worktrees combine branches and accept --fetch-default or --fetch-branches.
 
 Precedence:
   Per-line flags override global defaults by default.
@@ -220,7 +236,6 @@ func (s *state) initFallback() error {
 	}
 	s.currentRepoHTTPS = remote
 	s.fallbackRepoHTTPS = remote
-	s.fallbackRepoLocal = s.startDir
 	s.seenRemoteLocal[remote] = s.startDir
 	return nil
 }
@@ -292,71 +307,7 @@ func trimLine(line string) string {
 	return strings.TrimSpace(t)
 }
 
-func isGlobalFlagToken(tok string) bool {
-	switch tok {
-	case "--codespaces", "--public", "--private", "--worktree", "--fetch-all-deferred", "--fetch-single", "--fetch-all", "--force", "--depth":
-		return true
-	default:
-		return false
-	}
-}
-
-func lineIsGlobalFlagsOnly(line string) bool {
-	parts := strings.Fields(line)
-	if len(parts) == 0 {
-		return false
-	}
-	for i := 0; i < len(parts); i++ {
-		tok := parts[i]
-		if tok == "--depth" {
-			if i+1 >= len(parts) {
-				return false
-			}
-			i++
-			continue
-		}
-		if strings.HasPrefix(tok, "--depth=") {
-			if strings.TrimPrefix(tok, "--depth=") == "" {
-				return false
-			}
-			continue
-		}
-		if !isGlobalFlagToken(tok) {
-			return false
-		}
-	}
-	return true
-}
-
-func parseDepthValue(raw string) (int, error) {
-	depth, err := strconv.Atoi(strings.TrimSpace(raw))
-	if err != nil || depth <= 0 {
-		return 0, fmt.Errorf("error: invalid --depth value %q (must be a positive integer)", raw)
-	}
-	return depth, nil
-}
-
-func parseDepthToken(tokens []string, i int) (depth int, next int, ok bool, err error) {
-	tok := tokens[i]
-	if tok == "--depth" {
-		if i+1 >= len(tokens) {
-			return 0, i, true, errors.New("error: missing value for --depth")
-		}
-		d, derr := parseDepthValue(tokens[i+1])
-		if derr != nil {
-			return 0, i, true, derr
-		}
-		return d, i + 1, true, nil
-	}
-	if strings.HasPrefix(tok, "--depth=") {
-		d, derr := parseDepthValue(strings.TrimPrefix(tok, "--depth="))
-		if derr != nil {
-			return 0, i, true, derr
-		}
-		return d, i, true, nil
-	}
-	return 0, i, false, nil
-}
+func lineIsGlobalFlagsOnly(line string) bool { return parser.LineIsGlobalFlagsOnly(line) }
 
 func (s *state) applyGlobalFlagsFromFile() error {
 	f, err := os.Open(s.reposFile)
@@ -383,7 +334,7 @@ func (s *state) applyGlobalFlagsFromFile() error {
 		}
 		for i := 0; i < len(parts); i++ {
 			tok := parts[i]
-			if depth, next, ok, derr := parseDepthToken(parts, i); ok {
+			if depth, next, ok, derr := parser.ParseDepthToken(parts, i); ok {
 				if derr != nil {
 					return derr
 				}
@@ -394,28 +345,16 @@ func (s *state) applyGlobalFlagsFromFile() error {
 				i = next
 				continue
 			}
-			switch tok {
-			case "--worktree":
-				if !s.cliWorktreeSet {
-					s.globalWorktree = true
-					if lineForce {
-						s.globalWorktreeForced = true
-					}
-				}
-			case "--fetch-all-deferred":
-				if !s.cliFetchModeSet {
-					s.globalFetchMode = "deferred"
-					s.globalFetchModeForced = lineForce
-				}
-			case "--fetch-single":
-				if !s.cliFetchModeSet {
-					s.globalFetchMode = "single"
-					s.globalFetchModeForced = lineForce
-				}
-			case "--fetch-all":
-				if !s.cliFetchModeSet {
-					s.globalFetchMode = "all"
-					s.globalFetchModeForced = lineForce
+			if mode, err := parser.FetchModeFlag(tok); err != nil {
+				return err
+			} else if mode != "" && !s.cliFetchModeSet {
+				s.globalFetchMode = mode
+				s.globalFetchModeForced = lineForce
+			}
+			if tok == "--worktree" && !s.cliWorktreeSet {
+				s.globalWorktree = true
+				if lineForce {
+					s.globalWorktreeForced = true
 				}
 			}
 		}
@@ -470,7 +409,7 @@ func (s *state) parseEffectiveLine(trimmed string, fallbackHTTPS string) (instru
 		useWorktree := s.globalWorktree
 		for i := 0; i < len(rest); i++ {
 			tok := rest[i]
-			if depth, next, ok, derr := parseDepthToken(rest, i); ok {
+			if depth, next, ok, derr := parser.ParseDepthToken(rest, i); ok {
 				if derr != nil {
 					return ins, derr
 				}
@@ -480,6 +419,16 @@ func (s *state) parseEffectiveLine(trimmed string, fallbackHTTPS string) (instru
 					ins.depth = depth
 				}
 				i = next
+				continue
+			}
+			if mode, err := parser.FetchModeFlag(tok); err != nil {
+				return ins, err
+			} else if mode != "" {
+				if repoType == repoTypeHuggingFace {
+					fmt.Fprintf(os.Stderr, "Warning: %q ignored on huggingface line: %s\n", tok, trimmed)
+				} else if !ignoreLineFlags && !fetchModeLocked {
+					ins.fetchMode = mode
+				}
 				continue
 			}
 			switch tok {
@@ -496,24 +445,6 @@ func (s *state) parseEffectiveLine(trimmed string, fallbackHTTPS string) (instru
 					fmt.Fprintf(os.Stderr, "Warning: %q ignored on huggingface line: %s\n", tok, trimmed)
 				} else if !ignoreLineFlags && !fetchModeLocked {
 					ins.allBranches = true
-				}
-			case "--fetch-all-deferred":
-				if repoType == repoTypeHuggingFace {
-					fmt.Fprintf(os.Stderr, "Warning: %q ignored on huggingface line: %s\n", tok, trimmed)
-				} else if !ignoreLineFlags && !fetchModeLocked {
-					ins.fetchMode = "deferred"
-				}
-			case "--fetch-single":
-				if repoType == repoTypeHuggingFace {
-					fmt.Fprintf(os.Stderr, "Warning: %q ignored on huggingface line: %s\n", tok, trimmed)
-				} else if !ignoreLineFlags && !fetchModeLocked {
-					ins.fetchMode = "single"
-				}
-			case "--fetch-all":
-				if repoType == repoTypeHuggingFace {
-					fmt.Fprintf(os.Stderr, "Warning: %q ignored on huggingface line: %s\n", tok, trimmed)
-				} else if !ignoreLineFlags && !fetchModeLocked {
-					ins.fetchMode = "all"
 				}
 			case "--public", "--private", "--codespaces", "--force":
 			default:
@@ -550,7 +481,7 @@ func (s *state) parseEffectiveLine(trimmed string, fallbackHTTPS string) (instru
 	ins.repoType = repoTypeFromSpec(repoURL)
 	for i := 0; i < len(rest); i++ {
 		tok := rest[i]
-		if depth, next, ok, derr := parseDepthToken(rest, i); ok {
+		if depth, next, ok, derr := parser.ParseDepthToken(rest, i); ok {
 			if derr != nil {
 				return ins, derr
 			}
@@ -562,6 +493,16 @@ func (s *state) parseEffectiveLine(trimmed string, fallbackHTTPS string) (instru
 			i = next
 			continue
 		}
+		if mode, err := parser.FetchModeFlag(tok); err != nil {
+			return ins, err
+		} else if mode != "" {
+			if ins.repoType == repoTypeHuggingFace {
+				fmt.Fprintf(os.Stderr, "Warning: %q ignored on huggingface line: %s\n", tok, trimmed)
+			} else if !ignoreLineFlags && !fetchModeLocked {
+				ins.fetchMode = mode
+			}
+			continue
+		}
 		switch tok {
 		case "--dont-run":
 			ins.dontRun = true
@@ -569,25 +510,6 @@ func (s *state) parseEffectiveLine(trimmed string, fallbackHTTPS string) (instru
 			if ins.repoType == repoTypeHuggingFace {
 				fmt.Fprintf(os.Stderr, "Warning: %q ignored on huggingface line: %s\n", tok, trimmed)
 			} else if !ignoreLineFlags && !fetchModeLocked {
-				ins.allBranches = true
-			}
-		case "--fetch-all-deferred":
-			if ins.repoType == repoTypeHuggingFace {
-				fmt.Fprintf(os.Stderr, "Warning: %q ignored on huggingface line: %s\n", tok, trimmed)
-			} else if !ignoreLineFlags && !fetchModeLocked {
-				ins.fetchMode = "deferred"
-			}
-		case "--fetch-single":
-			if ins.repoType == repoTypeHuggingFace {
-				fmt.Fprintf(os.Stderr, "Warning: %q ignored on huggingface line: %s\n", tok, trimmed)
-			} else if !ignoreLineFlags && !fetchModeLocked {
-				ins.fetchMode = "single"
-			}
-		case "--fetch-all":
-			if ins.repoType == repoTypeHuggingFace {
-				fmt.Fprintf(os.Stderr, "Warning: %q ignored on huggingface line: %s\n", tok, trimmed)
-			} else if !ignoreLineFlags && !fetchModeLocked {
-				ins.fetchMode = "all"
 				ins.allBranches = true
 			}
 		case "-w", "--worktree":
@@ -637,6 +559,7 @@ func (s *state) planForward() error {
 		if ins.repoSpec == "" {
 			continue
 		}
+		s.lines = append(s.lines, cloneLine{text: trimmed, instruction: ins})
 		if ins.isAtBranch {
 			if ins.isWorktree {
 				pi := s.plan[fallback]
@@ -655,8 +578,8 @@ func (s *state) planForward() error {
 		pi := s.plan[remote]
 		pi.refCount++
 		if ref == "" {
-			pi.hasFull = true
 			if pi.baseName == "" {
+				pi.full = ins
 				if target != "" {
 					pi.baseName = target
 				} else {
@@ -679,7 +602,7 @@ func (s *state) remoteRefCount(remote string) int {
 }
 
 func (s *state) planHasFull(remote string) bool {
-	return s.plan[remote].hasFull
+	return s.plan[remote].full.repoSpec != ""
 }
 
 func (s *state) planBaseName(remote string) string {
@@ -797,75 +720,6 @@ func isGitRepo(path string) bool {
 	return err == nil
 }
 
-func (s *state) ensureWildcardFetchRefspec(base string) {
-	wild := "+refs/heads/*:refs/remotes/origin/*"
-	out, err := gitcmd.RunGit(base, "config", "--get-all", "--", "remote.origin.fetch")
-	if err == nil {
-		for _, l := range strings.Split(out, "\n") {
-			if strings.TrimSpace(l) == wild {
-				return
-			}
-		}
-	}
-	if _, err := gitcmd.RunGit(base, "config", "--add", "--", "remote.origin.fetch", wild); err != nil {
-		fmt.Fprintf(os.Stderr, "Warning: could not add wildcard fetch refspec in %s: %v\n", base, err)
-	}
-}
-
-func (s *state) ensureBranchFetchRefspec(base, branch string) {
-	wild := "+refs/heads/*:refs/remotes/origin/*"
-	branchRef := "+refs/heads/" + branch + ":refs/remotes/origin/" + branch
-	out, err := gitcmd.RunGit(base, "config", "--get-all", "--", "remote.origin.fetch")
-	if err == nil {
-		for _, l := range strings.Split(out, "\n") {
-			entry := strings.TrimSpace(l)
-			if entry == wild || entry == branchRef {
-				return
-			}
-		}
-	}
-	if _, err := gitcmd.RunGit(base, "config", "--add", "--", "remote.origin.fetch", branchRef); err != nil {
-		fmt.Fprintf(os.Stderr, "Warning: could not add branch fetch refspec for %s in %s: %v\n", branch, base, err)
-	}
-}
-
-func (s *state) ensureBaseExists(remote, base, fetchMode string, depth int) (int, error) {
-	if _, err := gitcmd.RunGit(base, "rev-parse", "--is-inside-work-tree"); err == nil {
-		return 0, nil
-	}
-	if dirExists(base) && isNonEmptyDir(base) {
-		fmt.Fprintf(os.Stderr, "Error: intended base '%s' exists and is not a Git repo (non-empty). Skipping.\n", base)
-		return 2, nil
-	}
-	if err := os.MkdirAll(base, 0o700); err != nil {
-		return 1, err
-	}
-	cloneArgs := []string{"clone"}
-	if fetchMode != "all" {
-		cloneArgs = append(cloneArgs, "--single-branch")
-	}
-	if fetchMode == "all" && depth > 0 {
-		cloneArgs = append(cloneArgs, "--no-single-branch")
-	}
-	if depth > 0 {
-		cloneArgs = append(cloneArgs, "--depth", strconv.Itoa(depth))
-	}
-	cloneArgs = append(cloneArgs, "--", remote, base)
-	if _, err := gitcmd.RunGit("", cloneArgs...); err != nil {
-		return 1, fmt.Errorf("error: failed to clone '%s' into '%s': %w", remote, base, err)
-	}
-	if fetchMode == "all" {
-		s.counts.clonedFull++
-	} else {
-		s.counts.clonedBranch++
-		if fetchMode == "deferred" {
-			s.ensureWildcardFetchRefspec(base)
-		}
-	}
-	s.seenRemoteLocal[remote] = base
-	return 0, nil
-}
-
 var commitSHARegex = regexp.MustCompile(`^[0-9a-fA-F]{7,40}$`)
 
 func isCommitSHA(ref string) bool {
@@ -965,94 +819,69 @@ func (s *state) cloneOneRepo(ins instruction) (int, error) {
 		return 2, nil
 	}
 
-	cloneArgs := []string{"clone"}
-	if !ins.allBranches {
-		cloneArgs = append(cloneArgs, "--single-branch")
+	mode := ins.fetchMode
+	if ins.allBranches {
+		mode = "all"
 	}
-	if ins.allBranches && ins.depth > 0 {
-		cloneArgs = append(cloneArgs, "--no-single-branch")
+	var defaultBranch string
+	extras := fetchExtras(mode)
+	if mode == "default" || len(extras) > 0 || (ref == "" && mode == "single") {
+		defaultBranch, err = remoteDefault(repoURL)
+		if err != nil {
+			return 1, err
+		}
 	}
-	if ins.depth > 0 {
-		cloneArgs = append(cloneArgs, "--depth", strconv.Itoa(ins.depth))
+	branch := ref
+	if branch == "" {
+		branch = defaultBranch
 	}
-
-	if ref != "" {
-		if remotePinRefExists("", repoURL, "refs/heads/"+ref) {
-			cloneArgs2 := append(append([]string{}, cloneArgs...), "--branch", ref, "--", repoURL, dest)
-			fmt.Printf("Cloning %s → %s (branch %s)\n", remoteHTTPS, dest, ref)
-			if _, err := gitcmd.RunGit("", cloneArgs2...); err != nil {
-				return 1, err
+	tag, commit, create := false, false, false
+	if ref != "" && ref != defaultBranch && !remotePinRefExists("", repoURL, "refs/heads/"+ref) {
+		switch {
+		case remotePinRefExists("", repoURL, "refs/tags/"+ref):
+			tag = true
+			branch = ""
+		case isCommitSHA(ref):
+			commit = true
+			branch = ""
+		case s.allowCreate:
+			create = true
+		default:
+			return 1, fmt.Errorf("remote branch %q not found on %q (run with --create to create it)", ref, remoteHTTPS)
+		}
+	}
+	branches := uniqueBranches(append([]string{branch, defaultBranch}, extras...)...)
+	for _, extra := range uniqueBranches(extras...) {
+		if extra != branch && extra != defaultBranch && !remotePinRefExists("", repoURL, "refs/heads/"+extra) {
+			return 1, fmt.Errorf("extra branch %q not found on %q", extra, remoteHTTPS)
+		}
+	}
+	fmt.Printf("Cloning %s → %s\n", remoteHTTPS, dest)
+	if commit {
+		if err := cloneCommit(repoURL, dest, ref, ins.depth); err != nil {
+			return 1, err
+		}
+	} else {
+		args := []string{"clone", "--no-local"}
+		if mode != "all" {
+			args = append(args, "--single-branch")
+		} else if ins.depth > 0 {
+			args = append(args, "--no-single-branch")
+		}
+		if ins.depth > 0 {
+			args = append(args, "--depth", strconv.Itoa(ins.depth))
+		}
+		if !create && (tag || branch != "") {
+			selected := branch
+			if tag {
+				selected = ref
 			}
-		} else if remotePinRefExists("", repoURL, "refs/tags/"+ref) {
-			cloneArgs2 := append(append([]string{}, cloneArgs...), "--branch", ref, "--", repoURL, dest)
-			fmt.Printf("Cloning %s → %s (tag %s)\n", remoteHTTPS, dest, ref)
-			if _, err := gitcmd.RunGit("", cloneArgs2...); err != nil {
-				return 1, err
-			}
-		} else if isCommitSHA(ref) {
-			fmt.Printf("Cloning %s → %s (commit %s)\n", remoteHTTPS, dest, ref)
-			if ins.depth > 0 && isFullCommitSHA(ref) {
-				if err := os.MkdirAll(dest, 0755); err != nil {
-					return 1, err
-				}
-				if _, err := gitcmd.RunGit(dest, "init"); err != nil {
-					_ = os.RemoveAll(dest)
-					return 1, err
-				}
-				if _, err := gitcmd.RunGit(dest, "remote", "add", "origin", "--", repoURL); err != nil {
-					_ = os.RemoveAll(dest)
-					return 1, err
-				}
-				if _, err := gitcmd.RunGit(dest, "fetch", "--depth", strconv.Itoa(ins.depth), "origin", strings.ToLower(ref)); err != nil {
-					_ = os.RemoveAll(dest)
-					return 1, fmt.Errorf("commit %q not found on %q: %w", ref, remoteHTTPS, err)
-				}
-				resolved, err := resolveCommit(dest, ref)
-				if err != nil {
-					_ = os.RemoveAll(dest)
-					return 1, fmt.Errorf("failed to resolve fetched commit %q: %w", ref, err)
-				}
-				if _, err := gitcmd.RunGit(dest, "checkout", "--detach", resolved); err != nil {
-					_ = os.RemoveAll(dest)
-					return 1, err
-				}
-			} else {
-				cloneArgs2 := []string{"clone", "--no-checkout"}
-				if ins.depth > 0 {
-					cloneArgs2 = append(cloneArgs2, "--depth", strconv.Itoa(ins.depth), "--no-single-branch")
-				}
-				cloneArgs2 = append(cloneArgs2, "--", repoURL, dest)
-				if _, err := gitcmd.RunGit("", cloneArgs2...); err != nil {
-					return 1, err
-				}
-				resolved, err := resolveCommit(dest, ref)
-				if err != nil && isFullCommitSHA(ref) {
-					if _, fetchErr := gitcmd.RunGit(dest, "fetch", "origin", strings.ToLower(ref)); fetchErr == nil {
-						resolved, err = resolveCommit(dest, ref)
-					}
-				}
-				if err != nil {
-					_ = os.RemoveAll(dest)
-					if !isFullCommitSHA(ref) {
-						return 1, fmt.Errorf("abbreviated commit SHA %q is not available or does not resolve uniquely locally on %q; use the full 40-character SHA to pin a remote commit", ref, remoteHTTPS)
-					}
-					return 1, fmt.Errorf("commit %q not found on %q", ref, remoteHTTPS)
-				}
-				if _, err := gitcmd.RunGit(dest, "checkout", "--detach", resolved); err != nil {
-					_ = os.RemoveAll(dest)
-					return 1, err
-				}
-			}
-		} else {
-			if !s.allowCreate {
-				return 1, fmt.Errorf("remote branch %q not found on %q (run with --create to create it)", ref, remoteHTTPS)
-			}
-			fmt.Printf("Remote branch '%s' not found on %s; creating it.\n", ref, remoteHTTPS)
-			fmt.Printf("Cloning default branch of %s → %s\n", remoteHTTPS, dest)
-			cloneArgs2 := append(cloneArgs, "--", repoURL, dest)
-			if _, err := gitcmd.RunGit("", cloneArgs2...); err != nil {
-				return 1, err
-			}
+			args = append(args, "--branch", selected)
+		}
+		if _, err := gitcmd.RunGit("", append(args, "--", repoURL, dest)...); err != nil {
+			return 1, err
+		}
+		if create {
 			if _, err := gitcmd.RunGit(dest, "switch", "-c", ref, "--"); err != nil {
 				return 1, err
 			}
@@ -1060,22 +889,37 @@ func (s *state) cloneOneRepo(ins instruction) (int, error) {
 				return 1, err
 			}
 		}
-		s.counts.clonedBranch++
-	} else {
-		cloneArgs = append(cloneArgs, "--", repoURL, dest)
-		fmt.Printf("Cloning %s → %s\n", remoteHTTPS, dest)
-		if _, err := gitcmd.RunGit("", cloneArgs...); err != nil {
+	}
+	switch {
+	case mode == "deferred" || mode == "all" && commit:
+		if _, err := gitcmd.RunGit(dest, "remote", "set-branches", "origin", "*"); err != nil {
 			return 1, err
 		}
-		if ins.allBranches {
-			s.counts.clonedFull++
-		} else {
-			s.counts.clonedBranch++
+		if mode == "all" {
+			args := []string{"fetch", "origin"}
+			if ins.depth > 0 {
+				args = append(args, "--depth", strconv.Itoa(ins.depth))
+			}
+			if _, err := gitcmd.RunGit(dest, args...); err != nil {
+				return 1, err
+			}
+		}
+	case mode != "all" && len(branches) > 0:
+		if _, err := gitcmd.RunGit(dest, append([]string{"remote", "set-branches", "origin"}, branches...)...); err != nil {
+			return 1, err
+		}
+		// The initial clone already fetched the selected branch.
+		if branch != "" && !create {
+			branches = branches[1:]
+		}
+		if err := fetchBranches(dest, ins.depth, branches); err != nil {
+			return 1, err
 		}
 	}
-
-	if !ins.allBranches && ins.fetchMode == "deferred" {
-		s.ensureWildcardFetchRefspec(dest)
+	if mode == "all" {
+		s.counts.clonedFull++
+	} else {
+		s.counts.clonedBranch++
 	}
 	s.cloneDest = dest
 	s.seenRemoteLocal[remoteHTTPS] = dest
@@ -1121,16 +965,12 @@ func isHuggingFaceSpec(spec string) bool {
 	return strings.HasPrefix(strings.ToLower(strings.TrimSpace(spec)), "hf:")
 }
 
-func (s *state) createWorktreeForBranch(base, branch, targetDir, fetchMode string) (int, error) {
+func (s *state) createWorktreeForBranch(base, branch, targetDir string, plan *worktreePlan) (int, error) {
 	if branch == "" {
 		return 1, errors.New("error: @branch requires a branch name")
 	}
 	if base == "" {
 		return 1, errors.New("error: no fallback base path available for worktree")
-	}
-	// Best-effort cleanup of stale worktree references.
-	if _, err := gitcmd.RunGit(base, "worktree", "prune"); err != nil {
-		fmt.Fprintf(os.Stderr, "Warning: ignoring worktree prune failure for %s: %v\n", base, err)
 	}
 	if existing := gitcmd.FindWorktreeForBranch(base, branch); existing != "" {
 		fmt.Printf("Skip: branch '%s' already checked out at %s\n", branch, existing)
@@ -1161,7 +1001,7 @@ func (s *state) createWorktreeForBranch(base, branch, targetDir, fetchMode strin
 		s.counts.skipped++
 		return 2, nil
 	}
-	if _, err := gitcmd.RunGit(base, "fetch", "--prune", "origin"); err != nil {
+	if err := plan.fetch(base); err != nil {
 		return 1, err
 	}
 
@@ -1171,20 +1011,14 @@ func (s *state) createWorktreeForBranch(base, branch, targetDir, fetchMode strin
 			return 1, err
 		}
 		s.counts.worktrees++
-		if gitcmd.RemoteBranchExists(base, branch) {
-			if fetchMode == "deferred" {
-				s.ensureWildcardFetchRefspec(base)
-			}
-			if fetchMode == "single" {
-				s.ensureBranchFetchRefspec(base, branch)
-			}
+		if plan.heads[branch] {
 			if _, err := gitcmd.RunGit(dest, "branch", "--set-upstream-to", "origin/"+branch, "--"); err != nil {
 				fmt.Fprintf(os.Stderr, "Warning: failed to set upstream for %s: %v\n", branch, err)
 			}
 		} else {
 			if s.allowCreate {
-				if _, err := gitcmd.RunGit(dest, "push", "-u", "origin", "--", "HEAD:"+branch); err != nil {
-					fmt.Fprintf(os.Stderr, "Warning: failed to push branch %s: %v\n", branch, err)
+				if err := pushWorktreeBranch(dest, branch); err != nil {
+					return 1, err
 				}
 			} else {
 				fmt.Printf("Branch '%s' exists locally but not on origin; leaving it local (use --create to push).\n", branch)
@@ -1193,47 +1027,17 @@ func (s *state) createWorktreeForBranch(base, branch, targetDir, fetchMode strin
 		return 0, nil
 	}
 
-	if remotePinRefExists(base, "origin", "refs/heads/"+branch) {
-		fmt.Printf("Branch exists: %s (on remote)\n", branch)
+	if plan.heads[branch] {
 		fmt.Printf("Adding worktree %s (tracking origin/%s)\n", dest, branch)
-		// Best-effort fetch of remote-tracking branch in single-branch clones.
-		if _, err := gitcmd.RunGit(base, "fetch", "origin", "refs/heads/"+branch+":refs/remotes/origin/"+branch); err != nil {
-			fmt.Fprintf(os.Stderr, "Warning: ignoring remote-tracking fetch failure for %s in %s: %v\n", branch, base, err)
-		}
-		if gitcmd.RemoteBranchExists(base, branch) {
-			if fetchMode == "deferred" {
-				s.ensureWildcardFetchRefspec(base)
-			}
-			if fetchMode == "single" {
-				s.ensureBranchFetchRefspec(base, branch)
-			}
-			if _, err := gitcmd.RunGit(base, "worktree", "add", "-b", branch, "--", dest, "origin/"+branch); err != nil {
-				return 1, err
-			}
-			s.counts.worktrees++
-			if _, err := gitcmd.RunGit(dest, "branch", "--set-upstream-to", "origin/"+branch, "--"); err != nil {
-				fmt.Fprintf(os.Stderr, "Warning: failed to set upstream for %s: %v\n", branch, err)
-			}
-			return 0, nil
-		}
-		defb := gitcmd.DefaultRemoteBranch(base)
-		baseRef := "origin/" + defb
-		if !gitcmd.RemoteBranchExists(base, defb) {
-			baseRef = "HEAD"
-		}
-		fmt.Printf("Could not resolve origin/%s locally; creating from %s instead\n", branch, baseRef)
-		if _, err := gitcmd.RunGit(base, "worktree", "add", "-b", branch, "--", dest, baseRef); err != nil {
+		if _, err := gitcmd.RunGit(base, "worktree", "add", "--track", "-b", branch, "--", dest, "refs/remotes/origin/"+branch); err != nil {
 			return 1, err
 		}
 		s.counts.worktrees++
-		if _, err := gitcmd.RunGit(dest, "push", "-u", "origin", "--", "HEAD:"+branch); err != nil {
-			fmt.Fprintf(os.Stderr, "Warning: failed to push branch %s: %v\n", branch, err)
-		}
 		return 0, nil
 	}
 
 	if remotePinRefExists(base, "origin", "refs/tags/"+branch) {
-		if _, err := gitcmd.RunGit(base, "fetch", "--tags", "origin"); err != nil {
+		if _, err := gitcmd.RunGit(base, "fetch", "--no-prune", "origin", "tag", branch); err != nil {
 			return 1, err
 		}
 		fmt.Printf("Adding detached worktree %s (tag '%s')\n", dest, branch)
@@ -1247,7 +1051,7 @@ func (s *state) createWorktreeForBranch(base, branch, targetDir, fetchMode strin
 	if isCommitSHA(branch) {
 		resolved, err := resolveCommit(base, branch)
 		if err != nil && isFullCommitSHA(branch) {
-			if _, fetchErr := gitcmd.RunGit(base, "fetch", "origin", strings.ToLower(branch)); fetchErr == nil {
+			if _, fetchErr := gitcmd.RunGit(base, "fetch", "--no-prune", "origin", strings.ToLower(branch)); fetchErr == nil {
 				resolved, err = resolveCommit(base, branch)
 			}
 		}
@@ -1278,118 +1082,76 @@ func (s *state) createWorktreeForBranch(base, branch, targetDir, fetchMode strin
 	}
 
 	fmt.Printf("Branch not found: %s (on remote, creating new)\n", branch)
-	defb := gitcmd.DefaultRemoteBranch(base)
-	baseRef := "origin/" + defb
-	if !gitcmd.RemoteBranchExists(base, defb) {
-		baseRef = "HEAD"
-	}
+	baseRef := "refs/remotes/origin/" + plan.defaultBranch
 	fmt.Printf("Adding worktree %s (new branch '%s' from %s)\n", dest, branch, baseRef)
-	if _, err := gitcmd.RunGit(base, "worktree", "add", "-b", branch, "--", dest, baseRef); err != nil {
+	if _, err := gitcmd.RunGit(base, "worktree", "add", "--no-track", "-b", branch, "--", dest, baseRef); err != nil {
 		return 1, err
 	}
-	if _, err := gitcmd.RunGit(dest, "push", "-u", "origin", "--", "HEAD:"+branch); err != nil {
-		fmt.Fprintf(os.Stderr, "Warning: failed to push branch %s: %v\n", branch, err)
+	if err := pushWorktreeBranch(dest, branch); err != nil {
+		return 1, err
 	}
 	s.counts.worktrees++
 	return 0, nil
 }
 
 func (s *state) processFile() error {
-	f, err := os.Open(s.reposFile)
-	if err != nil {
-		return err
-	}
-	defer f.Close()
-	sc := bufio.NewScanner(f)
-	for sc.Scan() {
-		trimmed := trimLine(sc.Text())
-		if trimmed == "" || lineIsGlobalFlagsOnly(trimmed) {
+	var previous instruction
+	seen := map[string]bool{s.currentRepoHTTPS: true}
+	shared := &worktreePlan{}
+	for i, line := range s.lines {
+		if !line.isWorktree {
+			previous = line.instruction
+			spec, ref := splitRepoSpec(line.repoSpec)
+			remote := specToHTTPS(spec)
+			if !seen[remote] && ref != "" && s.planHasFull(remote) {
+				// A later unqualified entry supplies the shared base and its policy.
+				previous = s.plan[remote].full
+				s.lines[i].earlyBase = true
+			}
+			seen[remote] = true
+			shared = &worktreePlan{}
 			continue
 		}
+		if err := shared.add(previous, line.instruction); err != nil {
+			return err
+		}
+		s.lines[i].worktrees = shared
+	}
+
+	for _, line := range s.lines {
+		trimmed, ins := line.text, line.instruction
 		fmt.Fprintf(os.Stderr, "Processing: %s\n", gitcmd.SanitizeURL(trimmed))
-		ins, err := s.parseEffectiveLine(trimmed, s.fallbackRepoHTTPS)
-		lineRC := 0
-		if err != nil {
-			lineRC = 1
-		} else if ins.repoSpec != "" {
-			if ins.isWorktree {
-				_, branch := splitRepoSpec(ins.repoSpec)
-				base := ""
-				if s.fallbackRepoHTTPS == s.currentRepoHTTPS {
-					base = s.startDir
-				} else if b, ok := s.seenRemoteLocal[s.fallbackRepoHTTPS]; ok && b != "" {
-					base = b
-				} else {
-					base = filepath.Join(s.baseDir, s.planBaseName(s.fallbackRepoHTTPS))
-					rc, e := s.ensureBaseExists(s.fallbackRepoHTTPS, base, ins.fetchMode, ins.depth)
-					if e != nil {
-						err = e
-						lineRC = 1
-					} else if rc != 0 {
-						lineRC = rc
-					}
-				}
-				if lineRC == 0 {
-					rc, e := s.createWorktreeForBranch(base, branch, ins.targetDir, ins.fetchMode)
-					if e != nil {
-						err = e
-						lineRC = 1
-					} else {
-						lineRC = rc
-					}
-					s.fallbackRepoLocal = base
-					s.seenRemoteLocal[s.fallbackRepoHTTPS] = base
-				}
-			} else {
-				repoNoRef, ref := splitRepoSpec(ins.repoSpec)
-				isBranchClone := ref != ""
-				thisRemoteHTTPS := specToHTTPS(repoNoRef)
-				_, seenBefore := s.seenRemoteLocal[thisRemoteHTTPS]
+		var err error
+		var lineRC int
+		if ins.isWorktree {
+			_, branch := splitRepoSpec(ins.repoSpec)
+			base := s.seenRemoteLocal[s.fallbackRepoHTTPS]
+			lineRC, err = s.createWorktreeForBranch(base, branch, ins.targetDir, line.worktrees)
+		} else {
+			repoNoRef, ref := splitRepoSpec(ins.repoSpec)
+			isBranchClone := ref != ""
+			thisRemoteHTTPS := specToHTTPS(repoNoRef)
 
-				if ins.isAtBranch && isBranchClone && ins.targetDir == "" {
-					fallbackLocalName := ""
-					if p := s.seenRemoteLocal[s.fallbackRepoHTTPS]; p != "" {
-						fallbackLocalName = filepath.Base(p)
-					} else if s.fallbackRepoHTTPS == s.currentRepoHTTPS {
-						fallbackLocalName = filepath.Base(s.startDir)
-					} else {
-						fallbackLocalName = s.planBaseName(s.fallbackRepoHTTPS)
-					}
-					ins.targetDir = fallbackLocalName + "-" + sanitizeBranchName(ref)
-				}
-
-				rc, e := s.cloneOneRepo(ins)
-				if e != nil {
-					err = e
-					lineRC = 1
+			if ins.isAtBranch && isBranchClone && ins.targetDir == "" {
+				fallbackLocalName := ""
+				if p := s.seenRemoteLocal[s.fallbackRepoHTTPS]; p != "" {
+					fallbackLocalName = filepath.Base(p)
+				} else if s.fallbackRepoHTTPS == s.currentRepoHTTPS {
+					fallbackLocalName = filepath.Base(s.startDir)
 				} else {
-					lineRC = rc
+					fallbackLocalName = s.planBaseName(s.fallbackRepoHTTPS)
 				}
-
-				s.fallbackRepoHTTPS = thisRemoteHTTPS
-				if !isBranchClone {
-					if s.cloneDest != "" {
-						s.fallbackRepoLocal = s.cloneDest
-					}
-					s.seenRemoteLocal[thisRemoteHTTPS] = s.fallbackRepoLocal
-				} else {
-					if !seenBefore && s.planHasFull(thisRemoteHTTPS) {
-						base := filepath.Join(s.baseDir, s.planBaseName(thisRemoteHTTPS))
-						rc2, e2 := s.ensureBaseExists(thisRemoteHTTPS, base, ins.fetchMode, ins.depth)
-						if e2 != nil {
-							err = e2
-							lineRC = 1
-						} else if rc2 != 0 && lineRC == 0 {
-							lineRC = rc2
-						}
-						s.fallbackRepoLocal = base
-						s.seenRemoteLocal[thisRemoteHTTPS] = base
-					} else if s.cloneDest != "" {
-						s.fallbackRepoLocal = s.cloneDest
-						s.seenRemoteLocal[thisRemoteHTTPS] = s.cloneDest
-					}
-				}
+				ins.targetDir = fallbackLocalName + "-" + sanitizeBranchName(ref)
 			}
+
+			s.cloneDest = ""
+			lineRC, err = s.cloneOneRepo(ins)
+			s.fallbackRepoHTTPS = thisRemoteHTTPS
+			if err == nil && line.earlyBase {
+				s.cloneDest = ""
+				lineRC, err = s.cloneOneRepo(s.plan[thisRemoteHTTPS].full)
+			}
+			s.seenRemoteLocal[thisRemoteHTTPS] = s.cloneDest
 		}
 
 		s.counts.total++
@@ -1406,5 +1168,5 @@ func (s *state) processFile() error {
 			}
 		}
 	}
-	return sc.Err()
+	return nil
 }

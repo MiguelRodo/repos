@@ -53,7 +53,27 @@ def test_bundled_cli_version():
     assert isinstance(version, str), f"Expected string, got {type(version)}"
     assert version == repos._BUNDLED_CLI_VERSION, f"Expected {repos._BUNDLED_CLI_VERSION}, got {version}"
 
-# Test repos.workspace with idiomatic syntax
+def test_clone_fetch_policy():
+    repos.clone()
+    assert test_args["args"] == []
+    for mode, flag in [("default", "--fetch-default"), ("single", "--fetch-single"),
+                       ("deferred", "--fetch-all-deferred"), ("all", "--fetch-all")]:
+        repos.clone(fetch_mode=mode)
+        assert test_args["args"] == [flag]
+    for branches in (["develop", "testing"], "develop,testing"):
+        repos.clone(fetch_branches=branches)
+        assert test_args["args"] == ["--fetch-branches=develop,testing"]
+
+def test_clone_invalid_fetch_policy():
+    for kwargs in ({"fetch_mode": "single", "fetch_branches": "testing"},
+                   {"fetch_branches": []}):
+        try:
+            repos.clone(**kwargs)
+        except ValueError as e:
+            assert "fetch_branches" in str(e)
+        else:
+            raise AssertionError(f"Expected ValueError for {kwargs}")
+
 def test_clone_depth():
     repos.clone(depth=1)
     assert test_args["command"] == "clone"
@@ -269,6 +289,8 @@ if __name__ == "__main__":
     test("repos.codespace(debug=True)", test_codespace_debug)
     test("repos.workspace_raw('-f', 'custom.list')", test_workspace_raw)
     test("repos.codespace_raw('-d', '.devcontainer/devcontainer.json')", test_codespace_raw)
+    test("repos.clone passes fetch policy to the CLI", test_clone_fetch_policy)
+    test("repos.clone rejects conflicting modes and empty branch lists", test_clone_invalid_fetch_policy)
     test("repos.clone(depth=1)", test_clone_depth)
     test("repos.clone(depth=0) raises ValueError", test_clone_invalid_depth)
     test("repos.clone(depth=True) raises ValueError", test_clone_bool_depth_rejected)

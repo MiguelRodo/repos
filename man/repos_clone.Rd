@@ -11,7 +11,8 @@ repos_clone(
   debug_file = NULL,
   fetch_mode = NULL,
   depth = NULL,
-  ...
+  ...,
+  fetch_branches = NULL
 )
 }
 \arguments{
@@ -28,25 +29,29 @@ clone.}
 file.  If \code{TRUE}, an auto-generated filename is used; if a non-empty
 string, that path is used as the log file.}
 
-\item{fetch_mode}{Character. Controls fetch refspec behaviour after cloning.
-One of:
+\item{fetch_mode}{Character. Leave unset to respect the list file. For new
+independent clones, choose one of the following modes.
 \itemize{
-  \item \code{"deferred"} (default) — fast \code{--single-branch} clone,
-    then the wildcard fetch refspec is immediately restored so normal
-    multi-branch commands work after a subsequent \code{git fetch}.
-  \item \code{"single"} — keep the restricted single-branch refspec for
-    maximum isolation; best for CI/CD, monorepos, or metered connections.
-  \item \code{"all"} — full clone without \code{--single-branch}; all
-    remote branches are downloaded upfront.
+  \item \code{"default"} tracks the requested branch and the remote
+    default branch. This is the CLI default.
+  \item \code{"single"} fetches only the requested ref.
+  \item \code{"deferred"} restores the previous behaviour of fetching
+    the selected ref first and all branches on later fetches.
+  \item \code{"all"} fetches all branches immediately.
 }}
 
 \item{depth}{Integer. Optional shallow clone depth. Must be a positive whole
 number when provided.}
 
 \item{...}{Additional arguments passed directly to \code{repos clone} as-is.}
+
+\item{fetch_branches}{Character vector or comma-separated string of extra
+branches to track alongside the requested and default branches. Leave
+\code{fetch_mode} unset when using this option.}
 }
 \value{
-Invisibly returns the exit status of \code{repos clone} (0 for success).
+Invisibly returns the exit status of \code{repos clone} (0 for
+  success).
 }
 \description{
 Clone all repositories (and branches) described in a \code{repos.list} file
@@ -62,6 +67,11 @@ non-comment line in the repos list file describes one of three operations:
     \code{@branch}
   \item Download a Hugging Face repository: \code{hf:datasets/org/data}
 }
+Hugging Face entries require \code{huggingface-cli}
+(\code{pip install huggingface_hub[cli]}).
+For Hugging Face entries, fallback \code{@branch} / revision semantics follow
+the same \code{repos.list} behavior as Git entries, and Git-only flags on HF
+lines are ignored with warnings by the CLI.
 Repositories are always cloned into the \strong{parent} directory of the
 current working directory (i.e. the directory containing the project that
 holds \code{repos.list}).
@@ -76,6 +86,9 @@ repos_clone(file = "my-repos.list")
 
 # Use worktrees globally for all @branch lines
 repos_clone(worktree = TRUE)
+
+# Also track two other branches
+repos_clone(fetch_branches = c("develop", "testing"))
 
 # CI/CD: strict single-branch isolation
 repos_clone(fetch_mode = "single")

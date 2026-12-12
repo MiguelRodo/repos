@@ -314,3 +314,29 @@ func TestNormaliseRemoteToHTTPS(t *testing.T) {
 		})
 	}
 }
+
+func TestFetchSelectionPrecedence(t *testing.T) {
+	for _, tc := range []struct {
+		globals, line string
+		opts          Options
+		want          string
+	}{
+		{"", "", Options{}, "default"},
+		{"--fetch-branches=a,b --depth 1", "", Options{}, "branches=a,b"},
+		{"--fetch-single", "--fetch-default", Options{}, "default"},
+		{"--fetch-branches=a,b --force", "--fetch-single", Options{}, "branches=a,b"},
+		{"--fetch-all", "--fetch-branches=x,y", Options{GlobalFetchMode: "single", CLIFetchModeSet: true}, "branches=x,y"},
+		{"--fetch-all", "--fetch-branches=x,y", Options{GlobalFetchMode: "single", CLIFetchModeSet: true, CLIForce: true}, "single"},
+	} {
+		lines := tc.globals + "\nowner/repo " + tc.line + " --depth 2\n@topic " + tc.line + "\n"
+		got, err := ParseList(strings.NewReader(lines), tc.opts)
+		if err != nil || len(got) != 2 {
+			t.Fatalf("%s: %v %v", lines, got, err)
+		}
+		for _, entry := range got {
+			if entry.FetchMode != tc.want || entry.AllBranches {
+				t.Errorf("%s: got %v, want %s", lines, entry, tc.want)
+			}
+		}
+	}
+}

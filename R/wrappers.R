@@ -217,17 +217,19 @@ repos <- function(command, ...) {
 #' @param worktree Logical. If \code{TRUE}, pass \code{--worktree} globally so
 #'   that every \code{@branch} line creates a Git worktree instead of a fresh
 #'   clone.
-#' @param fetch_mode Character. Controls fetch refspec behaviour after cloning.
-#'   One of:
+#' @param fetch_mode Character. Leave unset to respect the list file. For new
+#'   independent clones, choose one of the following modes.
 #'   \itemize{
-#'     \item \code{"deferred"} (default) — fast \code{--single-branch} clone,
-#'       then the wildcard fetch refspec is immediately restored so normal
-#'       multi-branch commands work after a subsequent \code{git fetch}.
-#'     \item \code{"single"} — keep the restricted single-branch refspec for
-#'       maximum isolation; best for CI/CD, monorepos, or metered connections.
-#'     \item \code{"all"} — full clone without \code{--single-branch}; all
-#'       remote branches are downloaded upfront.
+#'     \item \code{"default"} tracks the requested branch and the remote
+#'       default branch. This is the CLI default.
+#'     \item \code{"single"} fetches only the requested ref.
+#'     \item \code{"deferred"} restores the previous behaviour of fetching
+#'       the selected ref first and all branches on later fetches.
+#'     \item \code{"all"} fetches all branches immediately.
 #'   }
+#' @param fetch_branches Character vector or comma-separated string of extra
+#'   branches to track alongside the requested and default branches. Leave
+#'   \code{fetch_mode} unset when using this option.
 #' @param depth Integer. Optional shallow clone depth. Must be a positive whole
 #'   number when provided.
 #' @param debug Logical. If \code{TRUE}, enable debug tracing to stderr.
@@ -269,6 +271,9 @@ repos <- function(command, ...) {
 #' # Use worktrees globally for all @branch lines
 #' repos_clone(worktree = TRUE)
 #'
+#' # Also track two other branches
+#' repos_clone(fetch_branches = c("develop", "testing"))
+#'
 #' # CI/CD: strict single-branch isolation
 #' repos_clone(fetch_mode = "single")
 #'
@@ -282,7 +287,7 @@ repos <- function(command, ...) {
 #' @export
 repos_clone <- function(file = NULL, worktree = FALSE, debug = FALSE,
                         debug_file = NULL, fetch_mode = NULL,
-                        depth = NULL, ...) {
+                        depth = NULL, ..., fetch_branches = NULL) {
   args <- character()
 
   if (!is.null(file)) {
@@ -293,15 +298,25 @@ repos_clone <- function(file = NULL, worktree = FALSE, debug = FALSE,
     args <- c(args, "--worktree")
   }
 
-  if (!is.null(fetch_mode)) {
+  if (!is.null(fetch_branches)) {
+    if (!is.null(fetch_mode)) {
+      stop("Use only one of 'fetch_mode' and 'fetch_branches'.")
+    }
+    if (!is.character(fetch_branches) || !length(fetch_branches) ||
+        anyNA(fetch_branches) || any(!nzchar(fetch_branches))) {
+      stop("'fetch_branches' must contain non-empty branch names.")
+    }
+    args <- c(args, shQuote(paste0("--fetch-branches=", paste(fetch_branches, collapse = ","))))
+  } else if (!is.null(fetch_mode)) {
     valid_fetch_modes <- c(
+      "default"  = "--fetch-default",
       "deferred" = "--fetch-all-deferred",
       "single"   = "--fetch-single",
       "all"      = "--fetch-all"
     )
     if (!fetch_mode %in% names(valid_fetch_modes)) {
       stop(sprintf(
-        "'fetch_mode' must be \"deferred\", \"single\", or \"all\"; got: %s",
+        "'fetch_mode' must be \"default\", \"deferred\", \"single\", or \"all\"; got: %s",
         dQuote(fetch_mode)
       ))
     }

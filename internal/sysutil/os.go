@@ -6,6 +6,8 @@ import (
 	"os"
 	"os/exec"
 	"strings"
+
+	"github.com/MiguelRodo/repos/v2/internal/parser"
 )
 
 func CheckPrerequisites() error {
@@ -44,7 +46,7 @@ func clonePlanRequiresHuggingFaceCLI(reposFile string) (bool, error) {
 	sc := bufio.NewScanner(f)
 	for sc.Scan() {
 		line := trimClonePrereqLine(sc.Text())
-		if line == "" || lineIsGlobalFlagsOnly(line) {
+		if line == "" || parser.LineIsGlobalFlagsOnly(line) {
 			continue
 		}
 		first := strings.Fields(line)[0]
@@ -75,35 +77,6 @@ func trimClonePrereqLine(line string) string {
 		t = strings.TrimSpace(t[:i])
 	}
 	return strings.TrimSpace(t)
-}
-
-func lineIsGlobalFlagsOnly(line string) bool {
-	parts := strings.Fields(line)
-	if len(parts) == 0 {
-		return false
-	}
-	for i := 0; i < len(parts); i++ {
-		tok := parts[i]
-		if tok == "--depth" {
-			if i+1 >= len(parts) {
-				return false
-			}
-			i++
-			continue
-		}
-		if strings.HasPrefix(tok, "--depth=") {
-			if strings.TrimPrefix(tok, "--depth=") == "" {
-				return false
-			}
-			continue
-		}
-		switch tok {
-		case "--codespaces", "--public", "--private", "--worktree", "--fetch-all-deferred", "--fetch-single", "--fetch-all", "--force":
-		default:
-			return false
-		}
-	}
-	return true
 }
 
 func repoSpecWithoutRef(spec string) string {
