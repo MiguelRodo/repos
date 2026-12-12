@@ -1,6 +1,6 @@
 # Version of the repos CLI targeted by this package.
-# Updated automatically by the version-and-release workflow.
-.bundled_cli_version <- "2.0.0"
+# Update alongside the package version when the wrapper changes.
+.bundled_cli_version <- "2.10.0"
 
 #' Return the repos CLI version targeted by this package
 #'
