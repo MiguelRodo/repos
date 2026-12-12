@@ -10,11 +10,11 @@ import subprocess
 import warnings
 from typing import Optional, List, Sequence, Union
 
-__version__ = "2.0.0"
+__version__ = "2.10.0"
 
 # Version of the repos CLI targeted by this package.
-# Updated automatically by the version-and-release workflow.
-_BUNDLED_CLI_VERSION = "2.0.0"
+# Update alongside the package version when the wrapper changes.
+_BUNDLED_CLI_VERSION = "2.10.0"
 
 def _warn_installer_failure(step: str, returncode: int) -> None:
     print(
@@ -29,12 +29,12 @@ def bundled_cli_version() -> str:
     Return the version of the repos CLI targeted by this package.
 
     Returns:
-        str: The targeted CLI version (e.g. ``"2.0.0"``).
+        str: The targeted CLI version (e.g. ``"2.10.0"``).
 
     Examples:
         >>> from repos import bundled_cli_version
         >>> bundled_cli_version()
-        '1.1.0'
+        '2.10.0'
     """
     return _BUNDLED_CLI_VERSION
 
