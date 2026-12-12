@@ -232,8 +232,11 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 <pre><code>owner/repo@develop
 owner/repo@v1.0.0
 owner/repo@a1b2c3d4e5</code></pre>
-<p>Exact branch names take precedence over exact tag names, and tags take precedence over commit SHAs when the same value could identify more than one ref. Once the branch and tag lookups have failed, commit SHA resolution uses literal Git object IDs rather than interpreting other local ref names. Tags and commit SHAs are checked out in detached <code>HEAD</code> state. A full 40-character commit SHA can be fetched directly from the remote. An abbreviated SHA (7–39 hexadecimal characters) is used only if it matches exactly one local Git object and that object is a commit; it is not fetched by prefix. If it cannot be resolved locally, use the full SHA. Pinning does not automatically deepen or unshallow a repository.</p>
-<p>Use <code>@branch</code> without a repository name to clone only that branch from the most recently listed repository (or the current repository if none has been listed yet):</p>
+<p>Exact branch names take precedence over exact tag names, and tags take precedence over commit SHAs when the same value could identify more than one ref. Once the branch and tag lookups have failed, commit SHA resolution uses literal Git object IDs rather than interpreting other local ref names. Tags and commit SHAs are checked out in detached <code>HEAD</code> state. A full 40-character commit SHA can be fetched directly from the remote. An abbreviated SHA (7–39 hexadecimal characters) is used only if it matches exactly one local Git object and that object is a commit. Identifying an abbreviated SHA can require downloading additional branch history temporarily. Prefer the full SHA to avoid this extra transfer. Pinning does not automatically deepen or unshallow a repository.</p>
+<p><strong>New independent clones track the requested branch and the remote’s default branch by default.</strong> With an unqualified entry or a detached pin, only the default branch is tracked. To keep fetching all branches after the initial clone, add <code>--fetch-all-deferred</code>. See <a href="./clone.html#change-tracked-branches">how to merge another branch or change an existing clone</a>.</p>
+<pre class="text"><code>MiguelRodo/lectures@sta2005s --fetch-branches=develop,testing</code></pre>
+<p>This checks out <code>sta2005s</code> and tracks it alongside the remote’s default branch, <code>develop</code> and <code>testing</code>. Use exact names without wildcards.</p>
+<p>Use <code>@branch</code> without a repository name to select a branch from the most recently listed repository (or the current repository if none has been listed yet):</p>
 <pre><code>owner/repo
 @feature-x
 @bugfix-123</code></pre>
@@ -246,7 +249,7 @@ owner/repo@a1b2c3d4e5</code></pre>
 hf:datasets/huggingface/stack@main</code></pre>
 <p><code>hf://...</code> and mixed-case HF prefixes are normalized to canonical <code>hf:&lt;path&gt;</code> format. In HF entries, <code>@revision</code> can be a branch, tag, or commit. Bare <code>@revision</code> lines use the same fallback semantics as Git entries.</p>
 <p>Hugging Face entries require <code>huggingface-cli</code>:</p>
-<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb5"><pre class="sourceCode bash code-with-copy"><code class="sourceCode bash"><span id="cb5-1"><a href="#cb5-1" aria-hidden="true" tabindex="-1"></a><span class="ex">pip</span> install huggingface_hub<span class="pp">[</span><span class="ss">cli</span><span class="pp">]</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb6"><pre class="sourceCode bash code-with-copy"><code class="sourceCode bash"><span id="cb6-1"><a href="#cb6-1" aria-hidden="true" tabindex="-1"></a><span class="ex">pip</span> install huggingface_hub<span class="pp">[</span><span class="ss">cli</span><span class="pp">]</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
 </section>
 <section id="custom-target-directory" class="level2">
 <h2 class="anchored" data-anchor-id="custom-target-directory">Custom Target Directory</h2>
@@ -259,7 +262,7 @@ hf:datasets/huggingface/stack@main</code></pre>
 <pre><code>owner/repo
 @feature-x --worktree
 @bugfix-123 --worktree</code></pre>
-<p>This produces a full clone of <code>owner/repo</code> plus two worktrees.</p>
+<p>This creates a base clone of <code>owner/repo</code> plus two worktrees. They share one object database and fetch configuration. The shared clone tracks the remote’s default branch, <code>feature-x</code>, <code>bugfix-123</code> and any extra branches specified with <code>--fetch-branches=...</code> across the group. Use <code>--fetch-default</code> or <code>--fetch-branches=...</code> for this group. The CLI rejects <code>--fetch-single</code>, <code>--fetch-all-deferred</code> and <code>--fetch-all</code> for shared worktrees.</p>
 <p>If the file begins with a bare <code>@branch --worktree</code> line and no repository has been listed yet, the current local repository’s remote is used as the fallback source, and the worktree is placed alongside the current repository.</p>
 </section>
 <section id="visibility" class="level2">
@@ -300,16 +303,24 @@ owner/other-repo --private</code></pre>
 <td>Use worktrees instead of separate clones for all <code>@branch</code> lines</td>
 </tr>
 <tr class="odd">
-<td><code>--fetch-all-deferred</code></td>
-<td><em>(Default)</em> Fast single-branch clone; wildcard refspec restored immediately</td>
+<td><code>--fetch-default</code></td>
+<td><strong>Default</strong>. Track the selected branch and the remote’s default branch</td>
 </tr>
 <tr class="even">
 <td><code>--fetch-single</code></td>
-<td>Keep restricted single-branch refspec (CI/CD or metered connections)</td>
+<td>Fetch only the selected ref</td>
+</tr>
+<tr class="odd">
+<td><code>--fetch-branches=develop,testing</code></td>
+<td>Also track the named branches alongside the selected and default branches</td>
+</tr>
+<tr class="even">
+<td><code>--fetch-all-deferred</code></td>
+<td>Previous default. Fetch the selected ref first and all branches on later fetches</td>
 </tr>
 <tr class="odd">
 <td><code>--fetch-all</code></td>
-<td>Full clone — all remote branches downloaded upfront</td>
+<td>Fetch all branches immediately</td>
 </tr>
 <tr class="even">
 <td><code>--depth &lt;n&gt;</code></td>
@@ -329,7 +340,7 @@ owner/other-repo --private</code></pre>
 <li>A global line such as <code>--fetch-single --force</code> or <code>--worktree --force</code> forces that global setting to override conflicting per-line flags.</li>
 </ol>
 <p>Per-line <code>--public</code>/<code>--private</code> flags always override the global default.</p>
-<p><code>--fetch-single</code>, <code>--fetch-all-deferred</code>, <code>--fetch-all</code>, and <code>--depth &lt;n&gt;</code> may also be specified per-line to override global clone behavior for a specific repository or <code>@branch</code> line.</p>
+<p>You can specify any one fetch mode and an optional <code>--depth &lt;n&gt;</code> on a repository or <code>@branch</code> line. For example, use <code>--fetch-default</code> on one entry to override a global <code>--fetch-all-deferred</code> setting.</p>
 </section>
 <section id="pipeline-only-per-line-skip" class="level2">
 <h2 class="anchored" data-anchor-id="pipeline-only-per-line-skip">Pipeline-only per-line skip</h2>
