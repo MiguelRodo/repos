@@ -128,4 +128,4 @@ Issues and pull requests welcome at <https://github.com/MiguelRodo/repos>
 
 ## Author
 
-Miguel Rodo \<miguel.rodo@uct.ac.za\>
+Miguel Rodo \<miguel.rodo@outlook.com\>
