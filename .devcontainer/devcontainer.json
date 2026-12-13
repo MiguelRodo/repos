@@ -1,7 +1,7 @@
 {
   "name": "Repos CLI Environment",
 
-  "image": "ghcr.io/miguelrodo/devcontainers-repos:v1",
+  "image": "ghcr.io/miguelrodo/devcontainers-repos@sha256:1eede5f0cbff719869fdb1122dbc3b1c68eb2b1cf562d64e358f89c24f7ec914",
 
   "customizations": {
     "vscode": {
