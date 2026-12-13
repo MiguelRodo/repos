@@ -186,17 +186,22 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
    
   <ul>
   <li><a href="#release-asset-matrix" id="toc-release-asset-matrix" class="nav-link active" data-scroll-target="#release-asset-matrix">Release asset matrix</a></li>
+  <li><a href="#standalone-installation" id="toc-standalone-installation" class="nav-link" data-scroll-target="#standalone-installation">Standalone installation</a>
+  <ul class="collapse">
+  <li><a href="#updating" id="toc-updating" class="nav-link" data-scroll-target="#updating">Updating a standalone install</a></li>
+  <li><a href="#migration" id="toc-migration" class="nav-link" data-scroll-target="#migration">Existing installations and migration</a></li>
+  </ul></li>
   <li><a href="#ubuntu-debian" id="toc-ubuntu-debian" class="nav-link" data-scroll-target="#ubuntu-debian">Ubuntu / Debian</a>
   <ul class="collapse">
   <li><a href="#option-1-install-from-apt-repository-recommended" id="toc-option-1-install-from-apt-repository-recommended" class="nav-link" data-scroll-target="#option-1-install-from-apt-repository-recommended">Option 1: Install from APT Repository (Recommended)</a></li>
-  <li><a href="#option-2-local-release-installer-no-sudo-required" id="toc-option-2-local-release-installer-no-sudo-required" class="nav-link" data-scroll-target="#option-2-local-release-installer-no-sudo-required">Option 2: Local Release Installer (No sudo required)</a></li>
+  <li><a href="#option-2-local-release-installer" id="toc-option-2-local-release-installer" class="nav-link" data-scroll-target="#option-2-local-release-installer">Option 2: Local release installer</a></li>
   <li><a href="#option-3-system-wide-from-release-.deb-requires-sudo" id="toc-option-3-system-wide-from-release-.deb-requires-sudo" class="nav-link" data-scroll-target="#option-3-system-wide-from-release-.deb-requires-sudo">Option 3: System-wide from Release <code>.deb</code> (requires sudo)</a></li>
   <li><a href="#runtime-requirements" id="toc-runtime-requirements" class="nav-link" data-scroll-target="#runtime-requirements">Runtime Requirements</a></li>
   </ul></li>
   <li><a href="#macos-homebrew" id="toc-macos-homebrew" class="nav-link" data-scroll-target="#macos-homebrew">macOS (Homebrew)</a></li>
   <li><a href="#windows" id="toc-windows" class="nav-link" data-scroll-target="#windows">Windows</a>
   <ul class="collapse">
-  <li><a href="#option-1-installer-script-recommended" id="toc-option-1-installer-script-recommended" class="nav-link" data-scroll-target="#option-1-installer-script-recommended">Option 1: Installer Script (Recommended)</a></li>
+  <li><a href="#option-1-installer-script" id="toc-option-1-installer-script" class="nav-link" data-scroll-target="#option-1-installer-script">Option 1: Installer script</a></li>
   <li><a href="#option-2-scoop" id="toc-option-2-scoop" class="nav-link" data-scroll-target="#option-2-scoop">Option 2: Scoop</a></li>
   </ul></li>
   <li><a href="#from-source-go" id="toc-from-source-go" class="nav-link" data-scroll-target="#from-source-go">From Source (Go)</a></li>
@@ -231,7 +236,7 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 </header>
 
 
-<p><code>repos</code> is distributed as a compiled Go CLI binary. Install it via system package managers, release installers, or from source. Optional R and Python wrappers dispatch to the installed <code>repos</code> binary.</p>
+<p><code>repos</code> is distributed as a compiled Go CLI binary. Choose one installation method. <a href="#migration">Check existing installations</a> before adding a second copy. See <a href="#updating">updates and rollback</a> if you already use a standalone release. Optional R and Python wrappers dispatch to the installed <code>repos</code> binary.</p>
 <section id="release-asset-matrix" class="level2">
 <h2 class="anchored" data-anchor-id="release-asset-matrix">Release asset matrix</h2>
 <p>GitHub Releases publish Go CLI binaries for:</p>
@@ -248,51 +253,103 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 </ul>
 <p>Python and R components are wrappers around the same CLI and are platform-neutral. Install the wrapper package (<code>pip</code>/<code>R</code>) and ensure <code>repos</code> is installed on <code>PATH</code>.</p>
 </section>
+<section id="standalone-installation" class="level2">
+<h2 class="anchored" data-anchor-id="standalone-installation">Standalone installation</h2>
+<p>On a fresh machine, download the installer and review it before running it. The installer selects the native release binary for amd64 or arm64, writes it to <code>~/.local/bin</code> and refuses to replace or shadow a command already on PATH. You need neither a checkout nor administrator privileges. Add this directory to your shell profile if you want it on PATH in future sessions.</p>
+<p>On Linux (including HPC) or macOS, use Bash, curl, jq or Python 3, and sha256sum or shasum. Use <code>REPOS_VERSION=2.10.0</code> in place of <code>latest</code> to pin an older release. Omit the variable to select the latest release. An explicitly empty version is rejected on systems that preserve empty values.</p>
+<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb1"><pre class="sourceCode bash code-with-copy"><code class="sourceCode bash"><span id="cb1-1"><a href="#cb1-1" aria-hidden="true" tabindex="-1"></a><span class="ex">curl</span> <span class="at">-fsSL</span> https://raw.githubusercontent.com/MiguelRodo/repos/main/install-local.sh <span class="at">-o</span> install-local.sh</span>
+<span id="cb1-2"><a href="#cb1-2" aria-hidden="true" tabindex="-1"></a><span class="va">REPOS_VERSION</span><span class="op">=</span>latest <span class="fu">bash</span> install-local.sh</span>
+<span id="cb1-3"><a href="#cb1-3" aria-hidden="true" tabindex="-1"></a><span class="bu">export</span> <span class="va">PATH</span><span class="op">=</span><span class="st">"</span><span class="va">$HOME</span><span class="st">/.local/bin:</span><span class="va">$PATH</span><span class="st">"</span></span>
+<span id="cb1-4"><a href="#cb1-4" aria-hidden="true" tabindex="-1"></a><span class="ex">repos</span> <span class="at">--version</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<p>On Windows, use PowerShell. Set <code>REPOS_VERSION</code> to a stable version such as <code>2.10.0</code> to pin it.</p>
+<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb2"><pre class="sourceCode powershell code-with-copy"><code class="sourceCode powershell"><span id="cb2-1"><a href="#cb2-1" aria-hidden="true" tabindex="-1"></a><span class="fu">Invoke-WebRequest</span> https<span class="op">://</span>raw<span class="op">.</span><span class="fu">githubusercontent</span><span class="op">.</span><span class="fu">com</span><span class="op">/</span>MiguelRodo<span class="op">/</span>repos<span class="op">/</span>main<span class="op">/</span>install<span class="op">.</span><span class="fu">ps1</span> <span class="op">-</span>OutFile install<span class="op">.</span><span class="fu">ps1</span></span>
+<span id="cb2-2"><a href="#cb2-2" aria-hidden="true" tabindex="-1"></a><span class="va">$env</span><span class="op">:</span><span class="va">REPOS_VERSION</span> <span class="op">=</span> <span class="st">'latest'</span></span>
+<span id="cb2-3"><a href="#cb2-3" aria-hidden="true" tabindex="-1"></a><span class="op">.</span>\install<span class="op">.</span><span class="fu">ps1</span></span>
+<span id="cb2-4"><a href="#cb2-4" aria-hidden="true" tabindex="-1"></a><span class="va">$env</span><span class="op">:</span><span class="va">Path</span> <span class="op">=</span> <span class="st">"</span><span class="va">$HOME</span><span class="st">\.local\bin;</span><span class="va">$env</span><span class="op">:</span><span class="va">Path</span><span class="st">"</span></span>
+<span id="cb2-5"><a href="#cb2-5" aria-hidden="true" tabindex="-1"></a>repos <span class="op">--</span>version</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<p>The installer and updater trust GitHub’s HTTPS release metadata. They select a published stable tag and verify the exact asset’s SHA-256 before installation. For immutable releases they also run <code>gh release verify-asset</code> when GitHub CLI is available. Earlier releases may be mutable. Pinning a version alone cannot guarantee that an asset will always have the same bytes. An explicit <code>REPOS_DOWNLOAD_BASE_URL</code> instead trusts that mirror and requires a <code>checksums.txt</code> with one SHA-256 for the exact asset name.</p>
+<section id="updating" class="level3">
+<h3 class="anchored" data-anchor-id="updating">Updating a standalone install</h3>
+<p>Run <code>repos self-update --help</code> to check for support. Releases through 2.10.0 and local development builds cannot self-update. Use the <a href="#migration">migration steps</a> for an older binary.</p>
+<table class="caption-top table">
+<colgroup>
+<col style="width: 50%">
+<col style="width: 50%">
+</colgroup>
+<thead>
+<tr class="header">
+<th>Goal</th>
+<th>Command</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td>Preview the latest stable release without writing files</td>
+<td><code>repos self-update --check</code></td>
+</tr>
+<tr class="even">
+<td>Upgrade a standalone binary, skipping equal or older versions</td>
+<td><code>repos self-update</code></td>
+</tr>
+<tr class="odd">
+<td>Preview an explicit version, replacing <code>X.Y.Z</code> with a release number</td>
+<td><code>repos self-update --check --version X.Y.Z</code></td>
+</tr>
+<tr class="even">
+<td>Select that version, including a deliberate downgrade</td>
+<td><code>repos self-update --version X.Y.Z</code></td>
+</tr>
+<tr class="odd">
+<td>Restore the previous binary offline</td>
+<td><code>repos self-update --rollback</code></td>
+</tr>
+</tbody>
+</table>
+<p>The updater retains one backup beside the executable in <code>.repos-self-update</code> and checks its digest before rollback. Close other running copies before updating, especially on Windows. Keep a separate copy of the working executable outside PATH before downgrading to a release without the updater. To undo that downgrade, close <code>repos</code>, move the older binary out of PATH and restore the saved executable to its previous location.</p>
+<p>The <a href="./python-package.html#self-update">Python</a> and <a href="./r-package.html#self-update">R</a> wrappers pass these options to the CLI. Updating the binary leaves wrapper packages and workspace configuration alone.</p>
+</section>
+<section id="migration" class="level3">
+<h3 class="anchored" data-anchor-id="migration">Existing installations and migration</h3>
+<ol type="1">
+<li>Check <code>type -a repos</code> on Linux or macOS, or <code>Get-Command repos -All</code> in PowerShell. Check <code>repos --version</code> and identify the installer. Resolve duplicate copies before updating. The standalone installer refuses to replace or hide another command.</li>
+<li>For managed copies, use <code>brew upgrade repos</code>, <code>scoop update repos</code> or <code>sudo apt-get update &amp;&amp; sudo apt-get install --only-upgrade repos</code>. On a shared machine, ask its administrator. Rebuild root-owned containers from their pins. Do not run self-update with elevated privileges.</li>
+<li>To migrate an old standalone release, move its executable outside PATH as a backup. To leave a package manager, check dependencies and removal effects first, then uninstall through that manager. For Debian, follow the <a href="https://github.com/MiguelRodo/apt-miguelrodo#moving-a-machine-between-channels">APT migration guide</a>.</li>
+<li>Confirm the command no longer resolves. Follow the <a href="#standalone-installation">standalone installation</a> steps, then verify the path and version. If the switch fails, remove only the new user-local copy and restore your backup or reinstall the managed package through its original manager.</li>
+</ol>
+<p>The updater accepts user-owned release binaries in <code>~/.local/bin</code>, <code>~/bin</code> or <code>~/.bin</code>. On Unix the executable, <code>~/.local</code> and <code>~/.local/bin</code> must be writable by the owner alone. The installer creates a private directory when needed. If a directory is shared or linked, inspect its permissions and ask its owner before making changes. The installer leaves an unsafe directory unchanged.</p>
+<p>Uninstall preserves the rollback directory. Before reinstalling, move <code>~/.local/bin/.repos-self-update</code> outside PATH to a unique backup location. Keep its contents until the new installation works. If the installation record conflicts, inspect the reported file and save it outside the state directory before trying again. The installer records the location before publishing the executable.</p>
+<p>To uninstall a copy installed by these scripts, use <code>bash uninstall-local.sh</code> from this repository or <code>.\install.ps1 -Uninstall</code> on Windows.</p>
+</section>
+</section>
 <section id="ubuntu-debian" class="level2">
 <h2 class="anchored" data-anchor-id="ubuntu-debian">Ubuntu / Debian</h2>
 <section id="option-1-install-from-apt-repository-recommended" class="level3">
 <h3 class="anchored" data-anchor-id="option-1-install-from-apt-repository-recommended">Option 1: Install from APT Repository (Recommended)</h3>
 <p>Install and keep <code>repos</code> up to date directly via <code>apt</code>:</p>
-<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb1"><pre class="sourceCode bash code-with-copy"><code class="sourceCode bash"><span id="cb1-1"><a href="#cb1-1" aria-hidden="true" tabindex="-1"></a><span class="co"># Install prerequisites</span></span>
-<span id="cb1-2"><a href="#cb1-2" aria-hidden="true" tabindex="-1"></a><span class="fu">sudo</span> apt-get install <span class="at">-y</span> curl gpg</span>
-<span id="cb1-3"><a href="#cb1-3" aria-hidden="true" tabindex="-1"></a></span>
-<span id="cb1-4"><a href="#cb1-4" aria-hidden="true" tabindex="-1"></a><span class="co"># Add repository signing key</span></span>
-<span id="cb1-5"><a href="#cb1-5" aria-hidden="true" tabindex="-1"></a><span class="ex">curl</span> <span class="at">-fsSL</span> https://miguelrodo.github.io/apt-miguelrodo/KEY.gpg <span class="dt">\</span></span>
-<span id="cb1-6"><a href="#cb1-6" aria-hidden="true" tabindex="-1"></a>   <span class="kw">|</span> <span class="fu">sudo</span> gpg <span class="at">--dearmor</span> <span class="at">-o</span> /usr/share/keyrings/apt-miguelrodo.gpg</span>
-<span id="cb1-7"><a href="#cb1-7" aria-hidden="true" tabindex="-1"></a></span>
-<span id="cb1-8"><a href="#cb1-8" aria-hidden="true" tabindex="-1"></a><span class="co"># Add apt source</span></span>
-<span id="cb1-9"><a href="#cb1-9" aria-hidden="true" tabindex="-1"></a><span class="bu">echo</span> <span class="st">"deb [signed-by=/usr/share/keyrings/apt-miguelrodo.gpg] https://miguelrodo.github.io/apt-miguelrodo stable main"</span> <span class="dt">\</span></span>
-<span id="cb1-10"><a href="#cb1-10" aria-hidden="true" tabindex="-1"></a>   <span class="kw">|</span> <span class="fu">sudo</span> tee /etc/apt/sources.list.d/apt-miguelrodo.list <span class="op">&gt;</span>/dev/null</span>
-<span id="cb1-11"><a href="#cb1-11" aria-hidden="true" tabindex="-1"></a></span>
-<span id="cb1-12"><a href="#cb1-12" aria-hidden="true" tabindex="-1"></a><span class="co"># Install repos</span></span>
-<span id="cb1-13"><a href="#cb1-13" aria-hidden="true" tabindex="-1"></a><span class="fu">sudo</span> apt-get update</span>
-<span id="cb1-14"><a href="#cb1-14" aria-hidden="true" tabindex="-1"></a><span class="fu">sudo</span> apt-get install <span class="at">-y</span> repos</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb3"><pre class="sourceCode bash code-with-copy"><code class="sourceCode bash"><span id="cb3-1"><a href="#cb3-1" aria-hidden="true" tabindex="-1"></a><span class="co"># Install prerequisites</span></span>
+<span id="cb3-2"><a href="#cb3-2" aria-hidden="true" tabindex="-1"></a><span class="fu">sudo</span> apt-get install <span class="at">-y</span> curl gpg</span>
+<span id="cb3-3"><a href="#cb3-3" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb3-4"><a href="#cb3-4" aria-hidden="true" tabindex="-1"></a><span class="co"># Add repository signing key</span></span>
+<span id="cb3-5"><a href="#cb3-5" aria-hidden="true" tabindex="-1"></a><span class="ex">curl</span> <span class="at">-fsSL</span> https://miguelrodo.github.io/apt-miguelrodo/KEY.gpg <span class="dt">\</span></span>
+<span id="cb3-6"><a href="#cb3-6" aria-hidden="true" tabindex="-1"></a>   <span class="kw">|</span> <span class="fu">sudo</span> gpg <span class="at">--dearmor</span> <span class="at">-o</span> /usr/share/keyrings/apt-miguelrodo.gpg</span>
+<span id="cb3-7"><a href="#cb3-7" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb3-8"><a href="#cb3-8" aria-hidden="true" tabindex="-1"></a><span class="co"># Add apt source</span></span>
+<span id="cb3-9"><a href="#cb3-9" aria-hidden="true" tabindex="-1"></a><span class="bu">echo</span> <span class="st">"deb [signed-by=/usr/share/keyrings/apt-miguelrodo.gpg] https://miguelrodo.github.io/apt-miguelrodo stable main"</span> <span class="dt">\</span></span>
+<span id="cb3-10"><a href="#cb3-10" aria-hidden="true" tabindex="-1"></a>   <span class="kw">|</span> <span class="fu">sudo</span> tee /etc/apt/sources.list.d/apt-miguelrodo.list <span class="op">&gt;</span>/dev/null</span>
+<span id="cb3-11"><a href="#cb3-11" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb3-12"><a href="#cb3-12" aria-hidden="true" tabindex="-1"></a><span class="co"># Install repos</span></span>
+<span id="cb3-13"><a href="#cb3-13" aria-hidden="true" tabindex="-1"></a><span class="fu">sudo</span> apt-get update</span>
+<span id="cb3-14"><a href="#cb3-14" aria-hidden="true" tabindex="-1"></a><span class="fu">sudo</span> apt-get install <span class="at">-y</span> repos</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
 <p>To uninstall:</p>
-<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb2"><pre class="sourceCode bash code-with-copy"><code class="sourceCode bash"><span id="cb2-1"><a href="#cb2-1" aria-hidden="true" tabindex="-1"></a><span class="fu">sudo</span> apt-get remove repos</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb4"><pre class="sourceCode bash code-with-copy"><code class="sourceCode bash"><span id="cb4-1"><a href="#cb4-1" aria-hidden="true" tabindex="-1"></a><span class="fu">sudo</span> apt-get remove repos</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
 </section>
-<section id="option-2-local-release-installer-no-sudo-required" class="level3">
-<h3 class="anchored" data-anchor-id="option-2-local-release-installer-no-sudo-required">Option 2: Local Release Installer (No sudo required)</h3>
-<p>Install the latest release binary into the first writable directory already present in your <code>PATH</code>:</p>
-<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb3"><pre class="sourceCode bash code-with-copy"><code class="sourceCode bash"><span id="cb3-1"><a href="#cb3-1" aria-hidden="true" tabindex="-1"></a><span class="fu">git</span> clone https://github.com/MiguelRodo/repos.git</span>
-<span id="cb3-2"><a href="#cb3-2" aria-hidden="true" tabindex="-1"></a><span class="bu">cd</span> repos</span>
-<span id="cb3-3"><a href="#cb3-3" aria-hidden="true" tabindex="-1"></a><span class="fu">bash</span> install-local.sh</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
-<p>If no writable path entry exists, the installer will stop with guidance.</p>
-<p>To uninstall:</p>
-<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb4"><pre class="sourceCode bash code-with-copy"><code class="sourceCode bash"><span id="cb4-1"><a href="#cb4-1" aria-hidden="true" tabindex="-1"></a><span class="fu">bash</span> uninstall-local.sh</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<section id="option-2-local-release-installer" class="level3">
+<h3 class="anchored" data-anchor-id="option-2-local-release-installer">Option 2: Local release installer</h3>
+<p>Follow the <a href="#standalone-installation">standalone instructions</a> on a fresh machine.</p>
 </section>
 <section id="option-3-system-wide-from-release-.deb-requires-sudo" class="level3">
 <h3 class="anchored" data-anchor-id="option-3-system-wide-from-release-.deb-requires-sudo">Option 3: System-wide from Release <code>.deb</code> (requires sudo)</h3>
-<p>Prefer Option 1 (APT) for automatic updates. If needed, manually download and install a release <code>.deb</code> from the <a href="https://github.com/MiguelRodo/repos/releases">Releases page</a>:</p>
-<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb5"><pre class="sourceCode bash code-with-copy"><code class="sourceCode bash"><span id="cb5-1"><a href="#cb5-1" aria-hidden="true" tabindex="-1"></a><span class="va">VERSION_REPOS</span><span class="op">=</span>1.2.6</span>
-<span id="cb5-2"><a href="#cb5-2" aria-hidden="true" tabindex="-1"></a><span class="va">ARCH</span><span class="op">=</span><span class="st">"</span><span class="va">$(</span><span class="ex">dpkg</span> <span class="at">--print-architecture</span><span class="va">)</span><span class="st">"</span></span>
-<span id="cb5-3"><a href="#cb5-3" aria-hidden="true" tabindex="-1"></a><span class="fu">wget</span> <span class="st">"https://github.com/MiguelRodo/repos/releases/download/v</span><span class="va">${VERSION_REPOS}</span><span class="st">/repos_</span><span class="va">${VERSION_REPOS}</span><span class="st">_</span><span class="va">${ARCH}</span><span class="st">.deb"</span></span>
-<span id="cb5-4"><a href="#cb5-4" aria-hidden="true" tabindex="-1"></a><span class="fu">sudo</span> dpkg <span class="at">-i</span> <span class="st">"repos_</span><span class="va">${VERSION_REPOS}</span><span class="st">_</span><span class="va">${ARCH}</span><span class="st">.deb"</span></span>
-<span id="cb5-5"><a href="#cb5-5" aria-hidden="true" tabindex="-1"></a><span class="fu">rm</span> <span class="st">"repos_</span><span class="va">${VERSION_REPOS}</span><span class="st">_</span><span class="va">${ARCH}</span><span class="st">.deb"</span></span>
-<span id="cb5-6"><a href="#cb5-6" aria-hidden="true" tabindex="-1"></a></span>
-<span id="cb5-7"><a href="#cb5-7" aria-hidden="true" tabindex="-1"></a><span class="co"># Fix any dependency issues</span></span>
-<span id="cb5-8"><a href="#cb5-8" aria-hidden="true" tabindex="-1"></a><span class="fu">sudo</span> apt-get install <span class="at">-f</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
-<p>To uninstall:</p>
-<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb6"><pre class="sourceCode bash code-with-copy"><code class="sourceCode bash"><span id="cb6-1"><a href="#cb6-1" aria-hidden="true" tabindex="-1"></a><span class="fu">sudo</span> dpkg <span class="at">-r</span> repos</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<p>For a historical version, use the <a href="https://github.com/MiguelRodo/apt-miguelrodo#recover-a-historical-package">verified Debian package recovery instructions</a>. Check the version and architecture before installing. A local <code>.deb</code> is managed by the system package manager. Use APT to upgrade or remove it.</p>
 </section>
 <section id="runtime-requirements" class="level3">
 <h3 class="anchored" data-anchor-id="runtime-requirements">Runtime Requirements</h3>
@@ -312,68 +369,58 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 </section>
 <section id="macos-homebrew" class="level2">
 <h2 class="anchored" data-anchor-id="macos-homebrew">macOS (Homebrew)</h2>
-<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb7"><pre class="sourceCode bash code-with-copy"><code class="sourceCode bash"><span id="cb7-1"><a href="#cb7-1" aria-hidden="true" tabindex="-1"></a><span class="ex">brew</span> tap MiguelRodo/repos</span>
-<span id="cb7-2"><a href="#cb7-2" aria-hidden="true" tabindex="-1"></a><span class="ex">brew</span> install repos</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb5"><pre class="sourceCode bash code-with-copy"><code class="sourceCode bash"><span id="cb5-1"><a href="#cb5-1" aria-hidden="true" tabindex="-1"></a><span class="ex">brew</span> tap MiguelRodo/tap</span>
+<span id="cb5-2"><a href="#cb5-2" aria-hidden="true" tabindex="-1"></a><span class="ex">brew</span> install repos</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
 <p>Git is typically pre-installed on macOS.</p>
 <hr>
 </section>
 <section id="windows" class="level2">
 <h2 class="anchored" data-anchor-id="windows">Windows</h2>
-<section id="option-1-installer-script-recommended" class="level3">
-<h3 class="anchored" data-anchor-id="option-1-installer-script-recommended">Option 1: Installer Script (Recommended)</h3>
-<p>Download and install the pre-compiled <code>repos.exe</code> into the first writable directory already present in your <code>PATH</code>:</p>
-<ol type="1">
-<li><p>Clone the repository:</p>
-<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb8"><pre class="sourceCode powershell code-with-copy"><code class="sourceCode powershell"><span id="cb8-1"><a href="#cb8-1" aria-hidden="true" tabindex="-1"></a>git clone https<span class="op">://</span>github<span class="op">.</span><span class="fu">com</span><span class="op">/</span>MiguelRodo<span class="op">/</span>repos<span class="op">.</span><span class="fu">git</span></span>
-<span id="cb8-2"><a href="#cb8-2" aria-hidden="true" tabindex="-1"></a><span class="fu">cd</span> repos</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div></li>
-<li><p>Run the installer:</p>
-<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb9"><pre class="sourceCode powershell code-with-copy"><code class="sourceCode powershell"><span id="cb9-1"><a href="#cb9-1" aria-hidden="true" tabindex="-1"></a><span class="op">.</span>\install<span class="op">.</span><span class="fu">ps1</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div></li>
-</ol>
-<p>The installer downloads the latest <code>repos.exe</code> binary from GitHub releases and places it in the first writable directory in your current <code>PATH</code>.</p>
-<p><strong>Requirements:</strong> PowerShell and network access to GitHub releases.</p>
+<section id="option-1-installer-script" class="level3">
+<h3 class="anchored" data-anchor-id="option-1-installer-script">Option 1: Installer script</h3>
+<p>Follow the <a href="#standalone-installation">standalone PowerShell instructions</a>.</p>
 </section>
 <section id="option-2-scoop" class="level3">
 <h3 class="anchored" data-anchor-id="option-2-scoop">Option 2: Scoop</h3>
-<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb10"><pre class="sourceCode powershell code-with-copy"><code class="sourceCode powershell"><span id="cb10-1"><a href="#cb10-1" aria-hidden="true" tabindex="-1"></a>scoop bucket add repos https<span class="op">://</span>github<span class="op">.</span><span class="fu">com</span><span class="op">/</span>MiguelRodo<span class="op">/</span>scoop-bucket</span>
-<span id="cb10-2"><a href="#cb10-2" aria-hidden="true" tabindex="-1"></a>scoop install repos</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
-<p><code>git</code> and <code>jq</code> are installed automatically by Scoop. Git Bash is only needed if your workspace scripts rely on Bash (for example <code>run.sh</code> pipelines).</p>
+<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb6"><pre class="sourceCode powershell code-with-copy"><code class="sourceCode powershell"><span id="cb6-1"><a href="#cb6-1" aria-hidden="true" tabindex="-1"></a>scoop bucket add repos https<span class="op">://</span>github<span class="op">.</span><span class="fu">com</span><span class="op">/</span>MiguelRodo<span class="op">/</span>scoop-bucket</span>
+<span id="cb6-2"><a href="#cb6-2" aria-hidden="true" tabindex="-1"></a>scoop install repos</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<p>Install Git separately if needed. Git Bash is useful for Bash pipelines.</p>
 <hr>
 </section>
 </section>
 <section id="from-source-go" class="level2">
 <h2 class="anchored" data-anchor-id="from-source-go">From Source (Go)</h2>
-<p>Install directly from the remote module path:</p>
-<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb11"><pre class="sourceCode bash code-with-copy"><code class="sourceCode bash"><span id="cb11-1"><a href="#cb11-1" aria-hidden="true" tabindex="-1"></a><span class="ex">go</span> install <span class="pp">[</span><span class="ss">github.com/MiguelRodo/repos/v2/cmd/repos@latest</span><span class="pp">]</span><span class="er">(</span><span class="ex">https://github.com/MiguelRodo/repos/v2/cmd/repos@latest</span><span class="kw">)</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<p>Use Go to rebuild or upgrade source installations. Install directly from the module path.</p>
+<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb7"><pre class="sourceCode bash code-with-copy"><code class="sourceCode bash"><span id="cb7-1"><a href="#cb7-1" aria-hidden="true" tabindex="-1"></a><span class="ex">go</span> install github.com/MiguelRodo/repos/v2/cmd/repos@latest</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
 <p>Or build from a local clone:</p>
-<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb12"><pre class="sourceCode bash code-with-copy"><code class="sourceCode bash"><span id="cb12-1"><a href="#cb12-1" aria-hidden="true" tabindex="-1"></a><span class="fu">git</span> clone <span class="pp">[</span><span class="ss">https://github.com/MiguelRodo/repos.git</span><span class="pp">]</span><span class="er">(</span><span class="ex">https://github.com/MiguelRodo/repos.git</span><span class="kw">)</span></span>
-<span id="cb12-2"><a href="#cb12-2" aria-hidden="true" tabindex="-1"></a><span class="bu">cd</span> repos</span>
-<span id="cb12-3"><a href="#cb12-3" aria-hidden="true" tabindex="-1"></a><span class="ex">go</span> build <span class="at">-o</span> repos ./cmd/repos</span>
-<span id="cb12-4"><a href="#cb12-4" aria-hidden="true" tabindex="-1"></a><span class="co"># Install system-wide on Linux/macOS</span></span>
-<span id="cb12-5"><a href="#cb12-5" aria-hidden="true" tabindex="-1"></a><span class="fu">sudo</span> mv repos /usr/local/bin/</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb8"><pre class="sourceCode bash code-with-copy"><code class="sourceCode bash"><span id="cb8-1"><a href="#cb8-1" aria-hidden="true" tabindex="-1"></a><span class="fu">git</span> clone https://github.com/MiguelRodo/repos.git</span>
+<span id="cb8-2"><a href="#cb8-2" aria-hidden="true" tabindex="-1"></a><span class="bu">cd</span> repos</span>
+<span id="cb8-3"><a href="#cb8-3" aria-hidden="true" tabindex="-1"></a><span class="ex">go</span> build <span class="at">-o</span> repos ./cmd/repos</span>
+<span id="cb8-4"><a href="#cb8-4" aria-hidden="true" tabindex="-1"></a><span class="ex">./repos</span> <span class="at">--version</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
 <hr>
 </section>
 <section id="language-wrappers" class="level2">
 <h2 class="anchored" data-anchor-id="language-wrappers">Language Wrappers</h2>
 <section id="r-package" class="level3">
 <h3 class="anchored" data-anchor-id="r-package">R Package</h3>
-<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb13"><pre class="sourceCode r code-with-copy"><code class="sourceCode r"><span id="cb13-1"><a href="#cb13-1" aria-hidden="true" tabindex="-1"></a><span class="fu">install.packages</span>(<span class="st">"devtools"</span>)</span>
-<span id="cb13-2"><a href="#cb13-2" aria-hidden="true" tabindex="-1"></a>devtools<span class="sc">::</span><span class="fu">install_github</span>(<span class="st">"MiguelRodo/repos"</span>)</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb9"><pre class="sourceCode r code-with-copy"><code class="sourceCode r"><span id="cb9-1"><a href="#cb9-1" aria-hidden="true" tabindex="-1"></a><span class="fu">install.packages</span>(<span class="st">"devtools"</span>)</span>
+<span id="cb9-2"><a href="#cb9-2" aria-hidden="true" tabindex="-1"></a>devtools<span class="sc">::</span><span class="fu">install_github</span>(<span class="st">"MiguelRodo/repos"</span>)</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
 <p>Requires <code>repos</code> and <code>git</code> on your system <code>PATH</code> for full wrapper coverage (including Codespaces helpers).</p>
 </section>
 <section id="python-package" class="level3">
 <h3 class="anchored" data-anchor-id="python-package">Python Package</h3>
-<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb14"><pre class="sourceCode bash code-with-copy"><code class="sourceCode bash"><span id="cb14-1"><a href="#cb14-1" aria-hidden="true" tabindex="-1"></a><span class="ex">pip</span> install git+https://github.com/MiguelRodo/repos.git</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb10"><pre class="sourceCode bash code-with-copy"><code class="sourceCode bash"><span id="cb10-1"><a href="#cb10-1" aria-hidden="true" tabindex="-1"></a><span class="ex">pip</span> install git+https://github.com/MiguelRodo/repos.git</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
 <p>Or from a local clone:</p>
-<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb15"><pre class="sourceCode bash code-with-copy"><code class="sourceCode bash"><span id="cb15-1"><a href="#cb15-1" aria-hidden="true" tabindex="-1"></a><span class="fu">git</span> clone https://github.com/MiguelRodo/repos.git</span>
-<span id="cb15-2"><a href="#cb15-2" aria-hidden="true" tabindex="-1"></a><span class="bu">cd</span> repos</span>
-<span id="cb15-3"><a href="#cb15-3" aria-hidden="true" tabindex="-1"></a><span class="ex">pip</span> install .</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb11"><pre class="sourceCode bash code-with-copy"><code class="sourceCode bash"><span id="cb11-1"><a href="#cb11-1" aria-hidden="true" tabindex="-1"></a><span class="fu">git</span> clone https://github.com/MiguelRodo/repos.git</span>
+<span id="cb11-2"><a href="#cb11-2" aria-hidden="true" tabindex="-1"></a><span class="bu">cd</span> repos</span>
+<span id="cb11-3"><a href="#cb11-3" aria-hidden="true" tabindex="-1"></a><span class="ex">pip</span> install .</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
 <p>Requires <code>repos</code> and <code>git</code> on your system <code>PATH</code> for full wrapper coverage (including Codespaces helpers).</p>
 <hr>
 </section>
 </section>
 <section id="verify-installation" class="level2">
 <h2 class="anchored" data-anchor-id="verify-installation">Verify Installation</h2>
-<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb16"><pre class="sourceCode bash code-with-copy"><code class="sourceCode bash"><span id="cb16-1"><a href="#cb16-1" aria-hidden="true" tabindex="-1"></a><span class="ex">repos</span> <span class="at">--help</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb12"><pre class="sourceCode bash code-with-copy"><code class="sourceCode bash"><span id="cb12-1"><a href="#cb12-1" aria-hidden="true" tabindex="-1"></a><span class="ex">repos</span> <span class="at">--help</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
 
 
 </section>
