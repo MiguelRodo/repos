@@ -4,7 +4,9 @@ toc: true
 ---
 
 `repos` is distributed as a compiled Go CLI binary.
-Install it via system package managers, release installers, or from source.
+Choose one installation method. [Check existing installations](#migration)
+before adding a second copy. See [updates and rollback](#updating) if you
+already use a standalone release.
 Optional R and Python wrappers dispatch to the installed `repos` binary.
 
 ## Release asset matrix
@@ -21,6 +23,106 @@ GitHub Releases publish Go CLI binaries for:
 
 Python and R components are wrappers around the same CLI and are platform-neutral.
 Install the wrapper package (`pip`/`R`) and ensure `repos` is installed on `PATH`.
+
+## Standalone installation
+
+On a fresh machine, download the installer and review it before running it.
+The installer selects the native release binary for amd64 or arm64, writes it
+to `~/.local/bin` and refuses to replace or shadow a command already on PATH.
+You need neither a checkout nor administrator privileges. Add this directory
+to your shell profile if you want it on PATH in future sessions.
+
+On Linux (including HPC) or macOS, use Bash, curl, jq or Python 3, and
+sha256sum or shasum. Use `REPOS_VERSION=2.10.0` in place of `latest` to pin
+an older release. Omit the variable to select the latest release.
+An explicitly empty version is rejected on systems that preserve empty values.
+
+```bash
+curl -fsSL https://raw.githubusercontent.com/MiguelRodo/repos/main/install-local.sh -o install-local.sh
+REPOS_VERSION=latest bash install-local.sh
+export PATH="$HOME/.local/bin:$PATH"
+repos --version
+```
+
+On Windows, use PowerShell. Set `REPOS_VERSION` to a stable version such as
+`2.10.0` to pin it.
+
+```powershell
+Invoke-WebRequest https://raw.githubusercontent.com/MiguelRodo/repos/main/install.ps1 -OutFile install.ps1
+$env:REPOS_VERSION = 'latest'
+.\install.ps1
+$env:Path = "$HOME\.local\bin;$env:Path"
+repos --version
+```
+
+The installer and updater trust GitHub's HTTPS release metadata. They select
+a published stable tag and verify the exact asset's SHA-256 before installation.
+For immutable releases they also run `gh release verify-asset` when GitHub CLI
+is available. Earlier releases may be mutable. Pinning a version alone cannot
+guarantee that an asset will always have the same bytes. An explicit
+`REPOS_DOWNLOAD_BASE_URL` instead trusts that mirror and requires a
+`checksums.txt` with one SHA-256 for the exact asset name.
+
+### Updating a standalone install {#updating}
+
+Run `repos self-update --help` to check for support. Releases through 2.10.0
+and local development builds cannot self-update. Use the
+[migration steps](#migration) for an older binary.
+
+| Goal | Command |
+|---|---|
+| Preview the latest stable release without writing files | `repos self-update --check` |
+| Upgrade a standalone binary, skipping equal or older versions | `repos self-update` |
+| Preview an explicit version, replacing `X.Y.Z` with a release number | `repos self-update --check --version X.Y.Z` |
+| Select that version, including a deliberate downgrade | `repos self-update --version X.Y.Z` |
+| Restore the previous binary offline | `repos self-update --rollback` |
+
+The updater retains one backup beside the executable in
+`.repos-self-update` and checks its digest before rollback. Close other
+running copies before updating, especially on Windows. Keep a separate
+copy of the working executable outside PATH before downgrading to a release
+without the updater. To undo that downgrade, close `repos`, move the older
+binary out of PATH and restore the saved executable to its previous location.
+
+The [Python](python-package.qmd#self-update) and [R](r-package.qmd#self-update)
+wrappers pass these options to the CLI. Updating the binary leaves wrapper
+packages and workspace configuration alone.
+
+### Existing installations and migration {#migration}
+
+1. Check `type -a repos` on Linux or macOS, or `Get-Command repos -All` in
+   PowerShell. Check `repos --version` and identify the installer. Resolve
+   duplicate copies before updating. The standalone installer refuses to
+   replace or hide another command.
+2. For managed copies, use `brew upgrade repos`, `scoop update repos` or
+   `sudo apt-get update && sudo apt-get install --only-upgrade repos`.
+   On a shared machine, ask its administrator. Rebuild root-owned containers
+   from their pins. Do not run self-update with elevated privileges.
+3. To migrate an old standalone release, move its executable outside PATH
+   as a backup. To leave a package manager, check dependencies and removal
+   effects first, then uninstall through that manager. For Debian, follow the
+   [APT migration guide](https://github.com/MiguelRodo/apt-miguelrodo#moving-a-machine-between-channels).
+4. Confirm the command no longer resolves. Follow the [standalone installation](#standalone-installation)
+   steps, then verify the path and version. If the switch fails, remove only
+   the new user-local copy and restore your backup or reinstall the managed
+   package through its original manager.
+
+The updater accepts user-owned release binaries in `~/.local/bin`, `~/bin`
+or `~/.bin`. On Unix the executable, `~/.local` and `~/.local/bin` must be
+writable by the owner alone. The installer creates a private directory when needed. If a
+directory is shared or linked, inspect its permissions and ask its owner
+before making changes. The installer leaves an unsafe directory unchanged.
+
+Uninstall preserves the rollback directory. Before reinstalling, move
+`~/.local/bin/.repos-self-update` outside PATH to a unique backup location.
+Keep its contents until the new installation works. If the installation
+record conflicts, inspect the reported file and save it outside the state
+directory before trying again. The installer records the location before
+publishing the executable.
+
+To uninstall a copy installed by these scripts, use
+`bash uninstall-local.sh` from this repository or `.\install.ps1 -Uninstall`
+on Windows.
 
 ## Ubuntu / Debian
 
@@ -51,47 +153,16 @@ To uninstall:
 sudo apt-get remove repos
 ```
 
-### Option 2: Local Release Installer (No sudo required)
+### Option 2: Local release installer
 
-Install the latest release binary into the first writable directory already
-present in your `PATH`:
-
-```bash
-git clone https://github.com/MiguelRodo/repos.git
-cd repos
-bash install-local.sh
-```
-
-If no writable path entry exists, the installer will stop with guidance.
-
-To uninstall:
-
-```bash
-bash uninstall-local.sh
-```
+Follow the [standalone instructions](#standalone-installation) on a fresh machine.
 
 ### Option 3: System-wide from Release `.deb` (requires sudo)
 
-Prefer Option 1 (APT) for automatic updates. If needed, manually download and
-install a release `.deb` from the
-[Releases page](https://github.com/MiguelRodo/repos/releases):
-
-```bash
-VERSION_REPOS=1.2.6
-ARCH="$(dpkg --print-architecture)"
-wget "https://github.com/MiguelRodo/repos/releases/download/v${VERSION_REPOS}/repos_${VERSION_REPOS}_${ARCH}.deb"
-sudo dpkg -i "repos_${VERSION_REPOS}_${ARCH}.deb"
-rm "repos_${VERSION_REPOS}_${ARCH}.deb"
-
-# Fix any dependency issues
-sudo apt-get install -f
-```
-
-To uninstall:
-
-```bash
-sudo dpkg -r repos
-```
+For a historical version, use the [verified Debian package recovery
+instructions](https://github.com/MiguelRodo/apt-miguelrodo#recover-a-historical-package).
+Check the version and architecture before installing. A local `.deb` is
+managed by the system package manager. Use APT to upgrade or remove it.
 
 ### Runtime Requirements
 
@@ -107,7 +178,7 @@ sudo dpkg -r repos
 ## macOS (Homebrew)
 
 ```bash
-brew tap MiguelRodo/repos
+brew tap MiguelRodo/tap
 brew install repos
 ```
 
@@ -117,25 +188,9 @@ Git is typically pre-installed on macOS.
 
 ## Windows
 
-### Option 1: Installer Script (Recommended)
+### Option 1: Installer script
 
-Download and install the pre-compiled `repos.exe` into the first writable directory
-already present in your `PATH`:
-
-1. Clone the repository:
-   ```powershell
-   git clone https://github.com/MiguelRodo/repos.git
-   cd repos
-   ```
-2. Run the installer:
-   ```powershell
-   .\install.ps1
-   ```
-
-The installer downloads the latest `repos.exe` binary from GitHub releases and places
-it in the first writable directory in your current `PATH`.
-
-**Requirements:** PowerShell and network access to GitHub releases.
+Follow the [standalone PowerShell instructions](#standalone-installation).
 
 ### Option 2: Scoop
 
@@ -144,27 +199,25 @@ scoop bucket add repos https://github.com/MiguelRodo/scoop-bucket
 scoop install repos
 ```
 
-`git` and `jq` are installed automatically by Scoop. Git Bash is only needed
-if your workspace scripts rely on Bash (for example `run.sh` pipelines).
+Install Git separately if needed. Git Bash is useful for Bash pipelines.
 
 ---
 
 ## From Source (Go)
 
-Install directly from the remote module path:
+Use Go to rebuild or upgrade source installations. Install directly from the module path.
 
 ```bash
-go install [github.com/MiguelRodo/repos/v2/cmd/repos@latest](https://github.com/MiguelRodo/repos/v2/cmd/repos@latest)
+go install github.com/MiguelRodo/repos/v2/cmd/repos@latest
 ```
 
 Or build from a local clone:
 
 ```bash
-git clone [https://github.com/MiguelRodo/repos.git](https://github.com/MiguelRodo/repos.git)
+git clone https://github.com/MiguelRodo/repos.git
 cd repos
 go build -o repos ./cmd/repos
-# Install system-wide on Linux/macOS
-sudo mv repos /usr/local/bin/
+./repos --version
 ```
 
 ---

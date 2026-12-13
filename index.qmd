@@ -9,6 +9,17 @@ toc: true
 `repos` is a Go command-line utility for managing multiple Git repositories as a
 unified workspace from a single `repos.list` file.
 
+## Install and update
+
+Choose a [standalone GitHub Release](install.qmd#standalone-installation)
+for a user account on Linux, HPC, macOS or Windows. Both amd64 and arm64
+are supported. The installer checks SHA-256 before writing to `~/.local/bin`.
+
+Already have `repos`? [Check who owns it](install.qmd#migration) first.
+Use APT, Homebrew or Scoop for managed packages. Standalone releases with
+the updater support a [read-only check, upgrade and offline rollback](install.qmd#updating).
+Releases through 2.10.0 require a one-time manual upgrade.
+
 ## Quick Start
 
 Create a `repos.list` file in your project directory listing the repositories
@@ -48,6 +59,7 @@ all branches](clone.qmd#change-tracked-branches).
 - `repos create` — create missing GitHub repos from `repos.list`
 - `repos codespace` — configure devcontainer
   repository permissions
+- `repos self-update` — update a standalone release or restore its previous binary
 - `repos install-r-deps` — install R dependencies across managed repos
 
 `repos.list` supports specific branches (`owner/repo@branch`), fallback
@@ -69,7 +81,3 @@ Use `repos` directly from R or Python — wrappers dispatch to the installed CLI
 
 → [Python package](python-package.html)  
 → [R package](r-package.html)
-
-## Installation
-
-→ [Installation guide](install.html)

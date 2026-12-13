@@ -65,6 +65,11 @@ test <- function(description, expr) {
   }
 }
 
+test("self-update passes quoted CLI arguments", {
+  repos("self-update", "--check", "--version", "2.10.0")
+  stopifnot(identical(test_args$args, c("self-update", shQuote(c("--check", "--version", "2.10.0")))))
+})
+
 test("repos_installed_cli_version parses CLI output", {
   local({
     read_version <- repos_installed_cli_version
@@ -289,7 +294,7 @@ test("repos_install_cli() on Darwin (run = TRUE)", {
     out <- capture.output(repos_install_cli(run = TRUE), type = "message")
     stopifnot(any(grepl("Running Homebrew installer...", out)))
     stopifnot(!is.null(system_args))
-    stopifnot(system_args == "brew tap MiguelRodo/repos && brew install repos")
+    stopifnot(system_args == "brew tap MiguelRodo/tap && brew install repos")
   })
 })
 

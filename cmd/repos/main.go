@@ -11,6 +11,7 @@ import (
 	"strconv"
 	"strings"
 
+	"github.com/MiguelRodo/actions/selfupdate"
 	"github.com/MiguelRodo/repos/v2/internal/gitcmd"
 	"github.com/MiguelRodo/repos/v2/internal/parser"
 )
@@ -92,6 +93,11 @@ func main() {
 
 	sub := os.Args[1]
 	switch sub {
+	case "self-update":
+		if err := selfupdate.Run("repos", "repos", version, os.Args[2:]); err != nil {
+			fmt.Fprintln(os.Stderr, err)
+			os.Exit(1)
+		}
 	case "clone":
 		if err := runClone(os.Args[2:]); err != nil {
 			fmt.Fprintln(os.Stderr, err)
@@ -147,6 +153,7 @@ Commands:
   codespace         Update devcontainer.json with codespaces permissions for managed repositories
   run               Execute a command inside each repository from repos.list
   create            Create missing GitHub repositories from repos.list
+  self-update       Update a standalone install [--check] [--version X.Y.Z] or --rollback
   version           Print the version number
 
 Run 'repos <command> --help' for more information.

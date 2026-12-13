@@ -154,7 +154,10 @@ jobs:
         run: |
           mkdir -p /tmp/fake-release
           cd cmd/repos
-          GOOS=linux GOARCH=amd64 go build -o /tmp/fake-release/repos_linux_amd64 .
+          GOOS=linux GOARCH=amd64 go build -ldflags "-X main.version=2.11.0" -o /tmp/fake-release/repos_linux_amd64 .
+
+      - name: Check standalone installer failure and recovery
+        run: bash tests/test-local-installer.sh /tmp/fake-release/repos_linux_amd64
 
       - name: Run local installation script
         env:
@@ -162,7 +165,11 @@ jobs:
         run: |
           mkdir -p "$HOME/.local/bin"
           export PATH="$HOME/.local/bin:$PATH"
+          if bash install-local.sh; then exit 1; fi
+          test ! -e "$HOME/.local/bin/repos"
+          (cd /tmp/fake-release && sha256sum repos_linux_amd64 > checksums.txt)
           bash install-local.sh
+          echo "$HOME/.local/bin" >> "$GITHUB_PATH"
 
       - name: Verify repos command is available
         run: |
@@ -257,9 +264,13 @@ jobs:
           Set-Location cmd/repos
           $env:GOOS = "windows"
           $env:GOARCH = "amd64"
-          go build -o (Join-Path $fakeRelease "repos_windows_amd64.exe") .
+          go build -ldflags "-X main.version=2.11.0" -o (Join-Path $fakeRelease "repos_windows_amd64.exe") .
           Write-Host "Fake release binary built"
       
+      - name: Check standalone installer failure and recovery
+        shell: pwsh
+        run: .\tests\test-windows-installer.ps1 -Fixture (Join-Path $env:TEMP "fake-release\repos_windows_amd64.exe")
+
       - name: Run install.ps1
         shell: pwsh
         run: |
@@ -268,6 +279,9 @@ jobs:
           $env:Path = "$installDir;$env:Path"
           $fakeRelease = Join-Path $env:TEMP "fake-release"
           $env:REPOS_DOWNLOAD_BASE_URL = "file:///$($fakeRelease -replace '\\', '/')"
+          $file = Join-Path $fakeRelease "repos_windows_amd64.exe"
+          $hash = (Get-FileHash -LiteralPath $file -Algorithm SHA256).Hash
+          "$hash  repos_windows_amd64.exe" | Set-Content -LiteralPath (Join-Path $fakeRelease "checksums.txt")
           .\install.ps1
           Write-Host "Installation script executed"
       

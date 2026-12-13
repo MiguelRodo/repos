@@ -9,9 +9,10 @@ repos(command, ...)
 \arguments{
 \item{command}{Character string specifying the subcommand to run.
 Must be one of \code{"clone"}, \code{"workspace"}, \code{"codespace"},
-\code{"codespaces"}, or \code{"run"}.}
+\code{"codespaces"}, \code{"run"}, or \code{"self-update"}.}
 
-\item{...}{Additional arguments passed to the underlying subcommand.}
+\item{...}{Additional arguments passed to the underlying \code{repos}
+subcommand.}
 }
 \value{
 Invisibly returns the exit status of the command (0 for success).
@@ -34,6 +35,7 @@ Dispatches to the appropriate repos subcommand.
 }
 \examples{
 \dontrun{
+repos("self-update", "--check")
 repos("clone")
 repos("workspace")
 repos("codespace")

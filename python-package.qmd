@@ -3,8 +3,9 @@ title: "Python Package"
 toc: true
 ---
 
-The `repos` Python package is a thin wrapper around the `repos` Go CLI. Every
-wrapper call dispatches to the installed `repos` binary.
+The `repos` Python package is a thin wrapper around the `repos` Go CLI. Install
+the [CLI](install.qmd) separately. Updating this package leaves the CLI
+unchanged.
 
 ## Installation
 
@@ -93,9 +94,21 @@ See [`run()`](#run) below for all options.
 
 ## API Reference
 
+### Check for CLI updates {#self-update}
+
+```python
+import repos
+repos.self_update("--check")
+```
+
+The check is read-only. The wrapper and installed release must both include
+self-update support. See [updating and rollback](install.qmd#updating) for
+flags and [migration](install.qmd#migration) for older or managed binaries.
+
+
 ### `install_cli()` {#install_cli}
 
-Print OS-appropriate instructions for installing the `repos` CLI globally, and
+Print OS-appropriate instructions for installing the `repos` CLI, and
 optionally run the installer.
 
 ```python
@@ -116,7 +129,7 @@ install_cli(
 
 The Python package requires the `repos` binary to be installed on your system
 `PATH`. This helper prints installation instructions and can run the installer
-on Linux/macOS.
+on Linux (user-local) or macOS (Homebrew).
 
 **Returns:** `None`
 

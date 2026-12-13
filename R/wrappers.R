@@ -108,11 +108,11 @@ repos_install_cli <- function(run = FALSE) {
     }
   } else if (sysname == "Darwin") {
     message("To install the repos CLI on macOS, run:\n")
-    message("  brew tap MiguelRodo/repos")
+    message("  brew tap MiguelRodo/tap")
     message("  brew install repos\n")
     if (isTRUE(run)) {
       message("Running Homebrew installer...")
-      ret <- system("brew tap MiguelRodo/repos && brew install repos")
+      ret <- system("brew tap MiguelRodo/tap && brew install repos")
       if (ret != 0L) {
         warning("Installer exited with status ", ret,
                 ". Check the output above for details.")
@@ -122,8 +122,8 @@ repos_install_cli <- function(run = FALSE) {
     message("To install the repos CLI on Windows, run in PowerShell:\n")
     message("  scoop bucket add repos https://github.com/MiguelRodo/scoop-bucket")
     message("  scoop install repos\n")
-    message("Or download and run install.ps1 from the releases page:")
-    message("  https://github.com/MiguelRodo/repos/releases\n")
+    message("For a standalone installation, see:")
+    message("  https://miguelrodo.github.io/repos/install.html\n")
     message("(Automatic installation via run = TRUE is not supported on Windows.)")
   } else {
     message("To install the repos CLI, see the installation guide:")
@@ -155,7 +155,7 @@ run_repos_script <- function(command, args = character()) {
 #'
 #' @param command Character string specifying the subcommand to run.
 #'   Must be one of \code{"clone"}, \code{"workspace"}, \code{"codespace"},
-#'   \code{"codespaces"}, or \code{"run"}.
+#'   \code{"codespaces"}, \code{"run"}, or \code{"self-update"}.
 #' @param ... Additional arguments passed to the underlying \code{repos}
 #'   subcommand.
 #'
@@ -176,6 +176,7 @@ run_repos_script <- function(command, args = character()) {
 #'
 #' @examples
 #' \dontrun{
+#' repos("self-update", "--check")
 #' repos("clone")
 #' repos("workspace")
 #' repos("codespace")
@@ -185,10 +186,11 @@ run_repos_script <- function(command, args = character()) {
 #'
 #' @export
 repos <- function(command, ...) {
-  valid <- c("clone", "workspace", "codespace", "codespaces", "run")
+  valid <- c("clone", "workspace", "codespace", "codespaces", "run", "self-update")
   if (missing(command) || !(command %in% valid)) {
     message("Usage: repos(command, ...)\n")
     message("Commands:")
+    message("  self-update  Pass flags to the standalone binary updater")
     message("  \"clone\"      Clone repositories listed in repos.list")
     message("  \"workspace\"  Generate or update the VS Code workspace file")
     message("  \"codespace\"  Configure GitHub Codespaces authentication")
@@ -198,6 +200,7 @@ repos <- function(command, ...) {
   }
 
   switch(command,
+    `self-update` = run_repos_script("self-update", shQuote(c(...))),
     clone      = repos_clone(...),
     workspace  = repos_workspace(...),
     codespace  = repos_codespace(...),

@@ -4,4 +4,7 @@ go 1.22
 
 require golang.org/x/term v0.20.0
 
-require golang.org/x/sys v0.20.0 // indirect
+require (
+	github.com/MiguelRodo/actions/selfupdate v0.0.0-20261213072202-deb2ddd54d56
+	golang.org/x/sys v0.20.0 // indirect
+)
