@@ -112,6 +112,16 @@ Codespaces auth.
 
 MIT License — see [LICENSE.md](LICENSE.md)
 
+## Publishing a release
+
+Run [Go Version and Release](.github/workflows/go-version-release.yml) on
+tested `main` with one exact `version` or a `bump_type`. Keep the APT target
+enabled for normal releases. Verify the immutable GitHub Release, checksums,
+both signed Debian package indexes and the Homebrew and Scoop updates.
+If distribution fails after publication, repair the affected channel using
+the verified assets from that release. The 2.7.2 recovery workflow checks
+only that historical release.
+
 ## Contributing
 
 Issues and pull requests welcome at <https://github.com/MiguelRodo/repos>

@@ -7,7 +7,7 @@ permissions:
   contents: read
 
 concurrency:
-  group: recover-repos-2.7.2-apt
+  group: repos-release
   cancel-in-progress: false
 
 jobs:
@@ -20,7 +20,7 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           repository: MiguelRodo/actions
-          ref: bf850afe48d42ac221079cfede39021d0574c15a # v3.0.0
+          ref: c84c08fd2f70b83f1785ff2be43bee4e4627da9f # v4.0.0
           path: _release-actions
           persist-credentials: false
 
@@ -53,6 +53,7 @@ jobs:
 
       - name: Publish signed APT metadata from the verified packages
         env:
+          APT_SOURCE_REPOSITORY: MiguelRodo/repos
           APT_REPO_INPUT: MiguelRodo/apt-miguelrodo
           APT_REPO_TOKEN: ${{ secrets.APT_REPO_TOKEN }}
           GITHUB_TOKEN_INPUT: ""
