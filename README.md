@@ -8,30 +8,25 @@
 `repos` is a Go command-line utility for managing multiple Git repositories as a
 unified workspace from a single `repos.list` file.
 
-## Installation
+## Install and update
 
-Install on Linux, macOS, or Windows, with optional R and Python wrappers.
-→ [Full installation guide](https://miguelrodo.github.io/repos/install.html)
+Choose **one** installation method. The [installation guide](https://miguelrodo.github.io/repos/install.html)
+covers Linux (including HPC), macOS and Windows on amd64 and arm64.
 
-For a [standalone install](install.qmd#standalone-installation) on Linux, HPC,
-macOS or Windows, choose the latest stable GitHub Release or a specific version.
-Use `repos self-update --check` to preview changes, `repos self-update` to update,
-`repos self-update --version X.Y.Z` to select a version or
-`repos self-update --rollback` to restore the previous binary. Keep using
-APT, Homebrew or Scoop for packages they manage.
+- **No administrator access?** The [standalone installers](https://miguelrodo.github.io/repos/install.html#standalone-installation)
+  put a verified release binary in `~/.local/bin`. Set `REPOS_VERSION` to
+  `latest` or a stable `X.Y.Z`. No source checkout is required.
+- **Already installed?** Check `type -a repos` or `Get-Command repos -All`.
+  The installers refuse to hide or replace an existing command. Use
+  [the original package manager or the migration guide](https://miguelrodo.github.io/repos/install.html#migration)
+  before changing channels.
 
-Common install paths:
-
-```bash
-# Ubuntu / Debian
-sudo apt-get install -y curl gpg
-curl -fsSL https://miguelrodo.github.io/apt-miguelrodo/KEY.gpg | sudo gpg --dearmor -o /usr/share/keyrings/apt-miguelrodo.gpg
-echo "deb [signed-by=/usr/share/keyrings/apt-miguelrodo.gpg] https://miguelrodo.github.io/apt-miguelrodo stable main" | sudo tee /etc/apt/sources.list.d/apt-miguelrodo.list >/dev/null
-sudo apt-get update && sudo apt-get install -y repos
-
-# Go (from source)
-go install github.com/MiguelRodo/repos/v2/cmd/repos@latest
-```
+Standalone releases that include the updater support `repos self-update --check`
+for a read-only preview, `repos self-update` for the latest stable version and
+`repos self-update --version X.Y.Z` for an explicit version. Use
+`repos self-update --rollback` to restore the previous binary offline.
+Versions through 2.10.0 lack this command. See [updating and rollback](https://miguelrodo.github.io/repos/install.html#updating)
+before downgrading.
 
 ## Quick Start
 
@@ -50,7 +45,7 @@ Then run:
 repos clone
 ```
 
-This clones all listed repositories into your current directory. For private
+This clones all listed repositories beside your current directory. For private
 repositories, configure non-interactive authentication in Git. Clones and
 fetches use the same credentials as Git for the target remote.
 [Authentication examples](https://miguelrodo.github.io/repos/clone.html#authentication)
@@ -93,6 +88,7 @@ git remote set-branches origin '*' && git fetch origin
 - `repos create` — create missing GitHub repos from `repos.list`
 - `repos codespace` — configure devcontainer
   repository permissions
+- `repos self-update` — update a standalone release or restore its previous binary
 - `repos install-r-deps` — install R dependencies across managed repos
 
 `repos.list` supports specific branches (`owner/repo@branch`), fallback
@@ -114,7 +110,7 @@ Codespaces auth.
 
 ## License
 
-MIT License — see [debian/copyright](debian/copyright)
+MIT License — see [LICENSE.md](LICENSE.md)
 
 ## Contributing
 

@@ -4,7 +4,9 @@ toc: true
 ---
 
 `repos` is distributed as a compiled Go CLI binary.
-Install it via system package managers, release installers, or from source.
+Choose one installation method. [Check existing installations](#migration)
+before adding a second copy. See [updates and rollback](#updating) if you
+already use a standalone release.
 Optional R and Python wrappers dispatch to the installed `repos` binary.
 
 ## Release asset matrix
@@ -60,30 +62,55 @@ guarantee that an asset will always have the same bytes. An explicit
 `REPOS_DOWNLOAD_BASE_URL` instead trusts that mirror and requires a
 `checksums.txt` with one SHA-256 for the exact asset name.
 
-### Updating a standalone install
+### Updating a standalone install {#updating}
 
-```bash
-repos self-update --check
-repos self-update
-repos self-update --version 2.10.0
-repos self-update --rollback
-```
+Run `repos self-update --help` to check for support. Releases through 2.10.0
+and local development builds cannot self-update. Use the
+[migration steps](#migration) for an older binary.
 
-Run each command independently. A check is read-only. The default update skips
-an already current or newer version. A specific version can downgrade. Use
-rollback to restore the previous verified backup offline. Releases up to
-2.10.0 predate the updater. If you select one, it cannot run the rollback
-command itself. Keep a copy of a working updater before downgrading that far.
-The Python wrapper supports `repos.self_update("--check")` and the R wrapper
-supports `repos::repos("self-update", "--check")`.
+| Goal | Command |
+|---|---|
+| Preview the latest stable release without writing files | `repos self-update --check` |
+| Upgrade a standalone binary, skipping equal or older versions | `repos self-update` |
+| Preview an explicit version, replacing `X.Y.Z` with a release number | `repos self-update --check --version X.Y.Z` |
+| Select that version, including a deliberate downgrade | `repos self-update --version X.Y.Z` |
+| Restore the previous binary offline | `repos self-update --rollback` |
 
-Keep a single installation on PATH. Use `brew upgrade repos`, `scoop update repos`
-or `sudo apt-get install --only-upgrade repos` for managed installations. Rebuild
-a root-owned container from its pins. For old standalone installs without
-self-update, move the existing binary to a backup outside PATH first. Restore
-that backup if installation fails. To uninstall a standalone copy installed by
-these scripts, use `bash uninstall-local.sh` from this repository or
-`.\install.ps1 -Uninstall` on Windows.
+The updater retains one backup beside the executable in
+`.repos-self-update` and checks its digest before rollback. Close other
+running copies before updating, especially on Windows. Keep a separate
+copy of the working executable outside PATH before downgrading to a release
+without the updater. To undo that downgrade, close `repos`, move the older
+binary out of PATH and restore the saved executable to its previous location.
+
+The [Python](python-package.qmd#self-update) and [R](r-package.qmd#self-update)
+wrappers pass these options to the CLI. Updating the binary leaves wrapper
+packages and workspace configuration alone.
+
+### Existing installations and migration {#migration}
+
+1. Check `type -a repos` on Linux or macOS, or `Get-Command repos -All` in
+   PowerShell. Check `repos --version` and identify the installer. Resolve
+   duplicate copies before updating. The standalone installer refuses to
+   replace or hide another command.
+2. For managed copies, use `brew upgrade repos`, `scoop update repos` or
+   `sudo apt-get update && sudo apt-get install --only-upgrade repos`.
+   On a shared machine, ask its administrator. Rebuild root-owned containers
+   from their pins. Do not run self-update with elevated privileges.
+3. To migrate an old standalone release, move its executable outside PATH
+   as a backup. To leave a package manager, check dependencies and removal
+   effects first, then uninstall through that manager. For Debian, follow the
+   [APT migration guide](https://github.com/MiguelRodo/apt-miguelrodo#moving-a-machine-between-channels).
+4. Confirm the command no longer resolves. Follow the [standalone installation](#standalone-installation)
+   steps, then verify the path and version. If the switch fails, remove only
+   the new user-local copy and restore your backup or reinstall the managed
+   package through its original manager.
+
+The updater accepts user-owned release binaries in `~/.local/bin`, `~/bin`
+or `~/.bin`. On Unix the executable and directory must be writable by the
+owner alone. To uninstall a copy installed by these scripts, use
+`bash uninstall-local.sh` from this repository or `.\install.ps1 -Uninstall`
+on Windows.
 
 ## Ubuntu / Debian
 
@@ -120,26 +147,10 @@ Follow the [standalone instructions](#standalone-installation) on a fresh machin
 
 ### Option 3: System-wide from Release `.deb` (requires sudo)
 
-Prefer Option 1 (APT) for automatic updates. If needed, manually download and
-install a release `.deb` from the
-[Releases page](https://github.com/MiguelRodo/repos/releases):
-
-```bash
-VERSION_REPOS=1.2.6
-ARCH="$(dpkg --print-architecture)"
-wget "https://github.com/MiguelRodo/repos/releases/download/v${VERSION_REPOS}/repos_${VERSION_REPOS}_${ARCH}.deb"
-sudo dpkg -i "repos_${VERSION_REPOS}_${ARCH}.deb"
-rm "repos_${VERSION_REPOS}_${ARCH}.deb"
-
-# Fix any dependency issues
-sudo apt-get install -f
-```
-
-To uninstall:
-
-```bash
-sudo dpkg -r repos
-```
+For a historical version, use the [verified Debian package recovery
+instructions](https://github.com/MiguelRodo/apt-miguelrodo#recover-a-historical-package).
+Check the version and architecture before installing. A local `.deb` is
+managed by the system package manager. Use APT to upgrade or remove it.
 
 ### Runtime Requirements
 
@@ -176,14 +187,13 @@ scoop bucket add repos https://github.com/MiguelRodo/scoop-bucket
 scoop install repos
 ```
 
-`git` and `jq` are installed automatically by Scoop. Git Bash is only needed
-if your workspace scripts rely on Bash (for example `run.sh` pipelines).
+Install Git separately if needed. Git Bash is useful for Bash pipelines.
 
 ---
 
 ## From Source (Go)
 
-Install directly from the remote module path:
+Use Go to rebuild or upgrade source installations. Install directly from the module path.
 
 ```bash
 go install github.com/MiguelRodo/repos/v2/cmd/repos@latest
@@ -192,11 +202,10 @@ go install github.com/MiguelRodo/repos/v2/cmd/repos@latest
 Or build from a local clone:
 
 ```bash
-git clone [https://github.com/MiguelRodo/repos.git](https://github.com/MiguelRodo/repos.git)
+git clone https://github.com/MiguelRodo/repos.git
 cd repos
 go build -o repos ./cmd/repos
-# Install system-wide on Linux/macOS
-sudo mv repos /usr/local/bin/
+./repos --version
 ```
 
 ---
