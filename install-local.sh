@@ -2,6 +2,7 @@
 # install-local.sh - Install repos CLI to the user's .local/bin
 
 set -euo pipefail
+umask 077
 
 RELEASE_REPO="${REPOS_RELEASE_REPO:-MiguelRodo/repos}"
 BINARY_NAME="${REPOS_BINARY_NAME:-repos}"
@@ -41,6 +42,11 @@ if command -v "$BINARY_NAME" >/dev/null || [[ -e "$target" || -L "$target" ]]; t
   echo "Existing $BINARY_NAME installation. Use $BINARY_NAME self-update, brew upgrade $BINARY_NAME or apt-get install --only-upgrade $BINARY_NAME." >&2
   exit 1
 fi
+rollback="$INSTALL_DIR/.repos-self-update"
+if [[ -e "$rollback" || -L "$rollback" ]]; then
+  echo "Previous update state at $rollback. Move it outside PATH before reinstalling, preserving the backup." >&2
+  exit 1
+fi
 if command -v sha256sum >/dev/null 2>&1; then
   sha256_tool=(sha256sum)
 elif command -v shasum >/dev/null 2>&1; then
@@ -69,8 +75,8 @@ expected_sum=""
 immutable=false
 
 selector=latest
-if [[ -n "${REPOS_VERSION:-}" && "$REPOS_VERSION" != latest ]]; then
-  if [[ ! "$REPOS_VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ || -n "$DOWNLOAD_BASE_URL" ]]; then
+if [[ "${REPOS_VERSION-latest}" != latest ]]; then
+  if [[ ! "$REPOS_VERSION" =~ ^(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$ || -n "$DOWNLOAD_BASE_URL" ]]; then
     echo 'Error: use REPOS_VERSION=X.Y.Z with GitHub Releases.' >&2
     exit 1
   fi
@@ -160,12 +166,35 @@ fi
 echo "Verified SHA-256 for ${DOWNLOADED_ASSET}."
 
 if [[ ! -s "$TMP_BIN" ]]; then echo 'Empty release binary.' >&2; exit 1; fi
-mkdir -p "$INSTALL_DIR" "$STATE_DIR"
-# Stage on the destination filesystem and fail if another install won the race.
+# Validate each directory before creating anything below it.
+for dir in "$HOME/.local" "$INSTALL_DIR"; do
+  mkdir -p "$dir"
+  permissions="$(find "$dir" -prune \( -perm -020 -o -perm -002 \) -print)"
+  if [[ $EUID == 0 || ! -O "$dir" || ! -w "$dir" || ! -x "$dir" ||
+        -n "$permissions" || "$(cd "$dir" && pwd -P)" != "$dir" ]]; then
+    echo "Use a user-owned $dir without symlinks or group/other write access. Do not use sudo." >&2
+    exit 1
+  fi
+done
+mkdir -p "$STATE_DIR"
 stage="$(mktemp "$INSTALL_DIR/.repos-install.XXXXXX")"
 trap 'rm -rf "$TMP_DIR"; rm -f "$stage"' EXIT
+receipt="$(mktemp "$STATE_DIR/.install-dir.XXXXXX")"
+trap 'rm -rf "$TMP_DIR"; rm -f "$stage" "$receipt"' EXIT
 cp "$TMP_BIN" "$stage"
 chmod 0755 "$stage"
-ln "$stage" "$target"
-printf '%s\n' "$INSTALL_DIR" > "$STATE_FILE"
+printf '%s\n' "$INSTALL_DIR" > "$receipt"
+# Never publish a command without a matching uninstall receipt.
+if [[ -e "$STATE_FILE" || -L "$STATE_FILE" ]]; then
+  if [[ -L "$STATE_FILE" || ! -f "$STATE_FILE" ]] || ! cmp -s "$receipt" "$STATE_FILE"; then
+    echo "Conflicting installation record at $STATE_FILE. Inspect it and move it aside before retrying." >&2
+    exit 1
+  fi
+else
+  ln "$receipt" "$STATE_FILE"
+fi
+if ! ln "$stage" "$target"; then
+  if [[ "$receipt" -ef "$STATE_FILE" ]]; then rm -f "$STATE_FILE"; fi
+  exit 1
+fi
 echo "Installed $target. Add $INSTALL_DIR to PATH if needed."

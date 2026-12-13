@@ -34,7 +34,8 @@ to your shell profile if you want it on PATH in future sessions.
 
 On Linux (including HPC) or macOS, use Bash, curl, jq or Python 3, and
 sha256sum or shasum. Use `REPOS_VERSION=2.10.0` in place of `latest` to pin
-an older release.
+an older release. Omit the variable to select the latest release.
+An explicitly empty version is rejected on systems that preserve empty values.
 
 ```bash
 curl -fsSL https://raw.githubusercontent.com/MiguelRodo/repos/main/install-local.sh -o install-local.sh
@@ -107,8 +108,19 @@ packages and workspace configuration alone.
    package through its original manager.
 
 The updater accepts user-owned release binaries in `~/.local/bin`, `~/bin`
-or `~/.bin`. On Unix the executable and directory must be writable by the
-owner alone. To uninstall a copy installed by these scripts, use
+or `~/.bin`. On Unix the executable, `~/.local` and `~/.local/bin` must be
+writable by the owner alone. The installer creates a private directory when needed. If a
+directory is shared or linked, inspect its permissions and ask its owner
+before making changes. The installer leaves an unsafe directory unchanged.
+
+Uninstall preserves the rollback directory. Before reinstalling, move
+`~/.local/bin/.repos-self-update` outside PATH to a unique backup location.
+Keep its contents until the new installation works. If the installation
+record conflicts, inspect the reported file and save it outside the state
+directory before trying again. The installer records the location before
+publishing the executable.
+
+To uninstall a copy installed by these scripts, use
 `bash uninstall-local.sh` from this repository or `.\install.ps1 -Uninstall`
 on Windows.
 

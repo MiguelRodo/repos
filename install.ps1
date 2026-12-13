@@ -65,7 +65,18 @@ $target = Join-Path $installDir "$binaryName.exe"
 if ((Get-Command $binaryName -ErrorAction SilentlyContinue) -or (Test-Path -LiteralPath $target)) {
     throw "Existing $binaryName installation. Use $binaryName self-update or scoop update $binaryName."
 }
+$rollback = Join-Path $installDir ".repos-self-update"
+if (Test-Path -LiteralPath $rollback) {
+    throw "Previous update state at $rollback. Move it outside PATH before reinstalling, preserving the backup."
+}
+$selector = "latest"
 $downloadBase = $env:REPOS_DOWNLOAD_BASE_URL
+if ((Test-Path Env:REPOS_VERSION) -and $env:REPOS_VERSION -cne "latest") {
+    if ($env:REPOS_VERSION -notmatch '^(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$' -or $downloadBase) {
+        throw "Expected REPOS_VERSION=X.Y.Z with GitHub Releases."
+    }
+    $selector = "tags/v$env:REPOS_VERSION"
+}
 $assets = @(
     "${binaryName}_${osName}_${archName}.exe",
     "${binaryName}-${osName}-${archName}.exe"
@@ -89,11 +100,6 @@ try {
     $downloadedAsset = $null
     $expectedSum = $null
     if (-not $downloadBase) {
-        $selector = "latest"
-        if ($env:REPOS_VERSION -and $env:REPOS_VERSION -ne "latest") {
-            if ($env:REPOS_VERSION -notmatch '^[0-9]+\.[0-9]+\.[0-9]+$') { throw "Expected REPOS_VERSION=X.Y.Z." }
-            $selector = "tags/v$env:REPOS_VERSION"
-        }
         # Resolve the release once; bind the selected asset and hash to that tag.
         $release = Invoke-RestMethod -Uri "https://api.github.com/repos/$releaseRepo/releases/$selector"
         $tag = $release.tag_name
@@ -116,7 +122,6 @@ try {
         $tmpFile = Join-Path $tmpDir $downloadedAsset
         Invoke-DownloadAsset -Url "$downloadBase/$downloadedAsset" -OutFile $tmpFile
     } else {
-        if ($env:REPOS_VERSION) { throw "Use REPOS_VERSION with GitHub Releases." }
         # An explicit mirror/fixture must supply exact-name checksums.txt.
         foreach ($asset in $assets) {
             try {
@@ -158,10 +163,50 @@ try {
     Write-Host "Verified SHA-256 for $downloadedAsset."
 
     if ((Get-Item -LiteralPath $tmpFile).Length -eq 0) { throw "Empty release binary." }
-    New-Item -ItemType Directory -Path $installDir -Force | Out-Null
+    $owner = [Security.Principal.WindowsIdentity]::GetCurrent().User
+    function Confirm-UserOwner([string]$Path, [bool]$Created) {
+        $item = Get-Item -LiteralPath $Path -Force
+        if ($item.Attributes -band [IO.FileAttributes]::ReparsePoint) {
+            throw "Cannot self-update through a reparse point at $Path."
+        }
+        $acl = Get-Acl -LiteralPath $Path
+        if ($acl.GetOwner([Security.Principal.SecurityIdentifier]) -ne $owner) {
+            if (-not $Created) { throw "Use a user-owned directory at $Path." }
+            $acl.SetOwner($owner)
+            Set-Acl -LiteralPath $Path -AclObject $acl
+        }
+    }
+    foreach ($dir in @((Join-Path $HOME ".local"), $installDir)) {
+        $created = -not (Test-Path -LiteralPath $dir)
+        if ($created) { New-Item -ItemType Directory -Path $dir | Out-Null }
+        Confirm-UserOwner $dir $created
+    }
     New-Item -ItemType Directory -Path $stateDir -Force | Out-Null
-    [System.IO.File]::Move($tmpFile, $target)
-    Set-Content -LiteralPath $stateFile -Value $installDir -Encoding utf8
+    $stage = Join-Path $installDir ".repos-$([guid]::NewGuid()).tmp"
+    $receipt = Join-Path $stateDir ".install-dir-$([guid]::NewGuid()).tmp"
+    try {
+        [IO.File]::Copy($tmpFile, $stage)
+        Confirm-UserOwner $stage $true
+        Set-Content -LiteralPath $receipt -Value $installDir -Encoding utf8
+        $existing = Test-Path -LiteralPath $stateFile
+        if ($existing) {
+            if (-not (Test-Path -LiteralPath $stateFile -PathType Leaf) -or
+                ((Get-Item -LiteralPath $stateFile -Force).Attributes -band [IO.FileAttributes]::ReparsePoint) -or
+                (Get-Content -LiteralPath $stateFile -Raw).TrimEnd() -ne $installDir) {
+                throw "Conflicting installation record at $stateFile. Inspect it and move it aside before retrying."
+            }
+        } else {
+            [IO.File]::Move($receipt, $stateFile)
+        }
+        try {
+            [IO.File]::Move($stage, $target)
+        } catch {
+            if (-not $existing) { Remove-Item -LiteralPath $stateFile }
+            throw
+        }
+    } finally {
+        Remove-Item -LiteralPath $receipt, $stage -Force -ErrorAction SilentlyContinue
+    }
     Write-Host "Installed $target. Add $installDir to PATH if needed."
 } finally {
     Remove-Item -LiteralPath $tmpDir -Recurse -Force -ErrorAction SilentlyContinue
