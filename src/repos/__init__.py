@@ -132,12 +132,12 @@ def install_cli(run: bool = False) -> None:
                 _warn_installer_failure("install-local.sh", e.returncode)
     elif system == "Darwin":
         print("To install the repos CLI on macOS, run:\n")
-        print("  brew tap MiguelRodo/repos")
+        print("  brew tap MiguelRodo/tap")
         print("  brew install repos\n")
         if run:
             print("Running Homebrew installer...")
             ret = subprocess.run(
-                "brew tap MiguelRodo/repos && brew install repos", shell=True
+                "brew tap MiguelRodo/tap && brew install repos", shell=True
             ).returncode
             if ret != 0:
                 print(
@@ -149,8 +149,8 @@ def install_cli(run: bool = False) -> None:
         print("To install the repos CLI on Windows, run in PowerShell:\n")
         print("  scoop bucket add repos https://github.com/MiguelRodo/scoop-bucket")
         print("  scoop install repos\n")
-        print("Or download and run install.ps1 from the releases page:")
-        print("  https://github.com/MiguelRodo/repos/releases\n")
+        print("For a standalone installation, see:")
+        print("  https://miguelrodo.github.io/repos/install.html\n")
         print("(Automatic installation via run=True is not supported on Windows.)")
     else:
         print("To install the repos CLI, see the installation guide:")
@@ -165,6 +165,11 @@ def run_repos_command(command: str, args=None):
     if args:
         cmd.extend(args)
     return subprocess.run(cmd, check=True, text=True)
+
+
+def self_update(*args: str):
+    """Pass self-update flags directly to the CLI, e.g. self_update("--check")."""
+    return run_repos_command("self-update", list(args))
 
 
 def workspace(

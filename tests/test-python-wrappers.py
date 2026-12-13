@@ -47,6 +47,13 @@ def test(description, func):
         print(f"FAILED\n  Unexpected error: {e}")
         fail_count += 1
 
+def test_self_update():
+    repos.self_update("--check", "--version", "2.10.0")
+    assert test_args == {"command": "self-update", "args": ["--check", "--version", "2.10.0"]}
+
+
+test("self-update preserves CLI arguments", test_self_update)
+
 # Test version utilities
 def test_bundled_cli_version():
     version = repos.bundled_cli_version()

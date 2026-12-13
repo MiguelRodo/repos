@@ -162,7 +162,11 @@ jobs:
         run: |
           mkdir -p "$HOME/.local/bin"
           export PATH="$HOME/.local/bin:$PATH"
+          if bash install-local.sh; then exit 1; fi
+          test ! -e "$HOME/.local/bin/repos"
+          (cd /tmp/fake-release && sha256sum repos_linux_amd64 > checksums.txt)
           bash install-local.sh
+          echo "$HOME/.local/bin" >> "$GITHUB_PATH"
 
       - name: Verify repos command is available
         run: |
@@ -268,6 +272,9 @@ jobs:
           $env:Path = "$installDir;$env:Path"
           $fakeRelease = Join-Path $env:TEMP "fake-release"
           $env:REPOS_DOWNLOAD_BASE_URL = "file:///$($fakeRelease -replace '\\', '/')"
+          $file = Join-Path $fakeRelease "repos_windows_amd64.exe"
+          $hash = (Get-FileHash -LiteralPath $file -Algorithm SHA256).Hash
+          "$hash  repos_windows_amd64.exe" | Set-Content -LiteralPath (Join-Path $fakeRelease "checksums.txt")
           .\install.ps1
           Write-Host "Installation script executed"
       

@@ -13,6 +13,13 @@ unified workspace from a single `repos.list` file.
 Install on Linux, macOS, or Windows, with optional R and Python wrappers.
 → [Full installation guide](https://miguelrodo.github.io/repos/install.html)
 
+For a [standalone install](install.qmd#standalone-installation) on Linux, HPC,
+macOS or Windows, choose the latest stable GitHub Release or a specific version.
+Use `repos self-update --check` to preview changes, `repos self-update` to update,
+`repos self-update --version X.Y.Z` to select a version or
+`repos self-update --rollback` to restore the previous binary. Keep using
+APT, Homebrew or Scoop for packages they manage.
+
 Common install paths:
 
 ```bash
