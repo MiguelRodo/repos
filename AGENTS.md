@@ -37,3 +37,7 @@ Use gofmt for changed Go files. Add focused behavioural regression tests; includ
 Prefer small changes in shared code paths, native platform behaviour and standard libraries over speculative abstractions. Keep commits focused and imperative; update user documentation and both wrappers when contracts change. Do not release, publish packages, move tags or change user configuration without explicit instruction. Releases use `.github/workflows/go-version-release.yml`; do not replace established publication channels. Agent-instruction-only changes do not require a release.
 
 For Copilot Actions sessions the setup workflow provides Go, Python, R, and validation tools. Other agents can use the same commands manually.
+
+## Coding and review
+
+For coding and code review, read `.agents/skills/ponytail/SKILL.md` and use full mode by default. Use ultra only when explicitly requested. Repository-specific requirements for correctness, reproducibility, security and validation take precedence.
