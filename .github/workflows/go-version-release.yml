@@ -23,6 +23,10 @@ on:
         description: "Optional path to the GoReleaser config file."
         required: false
         default: ".goreleaser.yml"
+concurrency:
+  group: repos-release
+  cancel-in-progress: false
+
 jobs:
   release:
     runs-on: ubuntu-latest
@@ -32,18 +36,27 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           fetch-depth: 0
+      - name: Require signed APT publication
+        if: inputs.apt_repo != ''
+        env:
+          APT_SIGNING_KEY: ${{ secrets.GPG_PRIVATE_KEY }}
+          APT_REPO_TOKEN: ${{ secrets.APT_REPO_TOKEN }}
+        run: |
+          test -n "$APT_SIGNING_KEY"
+          test -n "$APT_REPO_TOKEN"
       - name: Install APT publication prerequisites
         if: ${{ inputs.apt_repo != '' || github.event_name == 'push' }}
         run: |
           sudo apt-get update
           sudo apt-get install -y apt-utils dpkg-dev
-      - uses: MiguelRodo/actions/go-version-release@bf850afe48d42ac221079cfede39021d0574c15a # v3.0.0
+      - uses: MiguelRodo/actions/go-version-release@c84c08fd2f70b83f1785ff2be43bee4e4627da9f # v4.0.0
         env:
           SCOOP_TAP_TOKEN: ${{ secrets.SCOOP_TAP_TOKEN }}
         with:
           github_token: ${{ secrets.GITHUB_TOKEN }}
           apt_repo_token: ${{ secrets.APT_REPO_TOKEN }}
           apt_signing_key: ${{ secrets.GPG_PRIVATE_KEY }}
+          apt_signing_key_passphrase: ${{ secrets.GPG_PASSPHRASE }}
           version: ${{ inputs.version }}
           bump_type: ${{ inputs.bump_type }}
           version_force: ${{ inputs.version_force }}
